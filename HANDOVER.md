@@ -198,3 +198,114 @@
 - 英语词库还有 335 个词没有例句（源数据没有）。
 - 数学题库可继续扩充（尤其新定义/数学史/趣味类，用户喜欢这类“创造性”题）。
 - 数学题 id 按索引生成，后续若要增删/排序需改成稳定 id（或注意只在末尾追加）。
+
+---
+
+## 交接更新（2026-12-15 21:40）
+
+### 重要：软件已改名
+- 应用名：**墨知 / MoZhi**（原「拾词 / Study Pad」）。包名仍 `com.studypad.app`（覆盖安装不丢数据）。
+- 最新 APK：`~/workspace/墨知.apk`（旧 `拾词.apk` 已弃用；GitHub 上旧的 `拾词.apk` 还在远端，未删）。
+- 图标：`studypad-app/make-icon.mjs` → 绿底圆角 + 展开书页 + 金色星；改图标后跑 `node make-icon.mjs "$PWD/android/app/src/main"`。
+- 名字出现在：`main.js` 顶栏/通知、`studypad/index.html`、`shici-site/index.html`、`strings.xml`（app_name/title_activity_main）、`capacitor.config.json` appName、`studypad/package.json`。
+
+### 当前功能（在之前基础上新增）
+- **设置页**：学习（自动朗读、每日提醒+时间、英语发音美/英、每日目标、背词自动显示释义 `autoReveal`）、界面（字体大小 `fontScale` 0.9/1/1.15/1.3、主题色 `theme` green/blue/amber/red、自定义背景 `bgImage`+`bgOpacity`，`applyAppearance()` 启动时应用；`#bgLayer` 固定底层，`html.has-bg` 下卡片半透明）、数据（导出/导入/清除）。
+- **工具**（首页「工具」卡，从 `tools.items` 动态渲染）：`js/tools.js`
+  - 函数绘图：canvas 坐标系，输入 `x^2-4` 等实时绘制，最多 5 条函数，拖动/滚轮/双指缩放，`#graphKeys` 符号快捷键（x ^2 ^3 √ π sin( cos( tan( abs( + − × ÷ ( ) ⌫）。
+  - 英语造句：目标词（随机/输入/词库查找），本地规则评判（用上目标词、≥4 词、首字母大写、句末标点、空格、中文标点、主谓一致、be+原形、a/an、复数、one of、I 大写、中式表达、缺谓语、A is B 语义），100 分制 + 检查清单 + 参考修改 `autoFixSentence` + 逐词词性 + 句型/时态 + 目标词解析。
+- **英语语法复习**：`js/data-grammar.js` 8 个语法点（要点+3 题）；英语科目页 `#grammarEntry` → `renderGrammarList`（单元筛选）→ `renderGrammarTopic` → `renderGrammarQuiz` → `renderGrammarResult`。
+- **选择层**（全局）：`openPickSheet(title, options, opts)` / `closePickSheets()` / `openStudyScopeSheet()`，支持单选、多选、`keepOpen` 叠层；已用于：数学难度/题型、试卷配置（章节/题量/难度/范围/单元/题型）、背词设置（范围/要背/每组/顺序）、默写设置（范围/题型/每批）、错题本筛选、语法单元、设置（口音/目标/字号/主题）。
+- **错题本**：待攻克 / 已掌握分组，手动「已掌握」「移回待攻克」；`studypad.wrong-done.v1`；`addWrong` 时从已掌握移除。
+- **跳过按钮**：数学 `#quizJump`、背词 `#studyJump`、默写 `#jump`、语法 `#grammarJump`（不计成绩）。
+- **数学**：`#mathStart` 主操作、难度+题型 pick、搜索词 `mathSearchQuery` 返回后保留、标签筛选、结果页错题带解析、错题复盘 `wrongMode`。
+- **首页**分区：今日目标 → 继续上次 → 学习（科目卡）→ 练习 → 工具 → 错题与收藏。
+- **学习 Tab**：`.learn-summary` 三格 + 科目卡。
+- **精简紧凑样式**：style.css 末尾一大段覆盖（pad 16、字号、圆角、间距变小）。
+- **试卷**：真试卷纸面排版（分大题、答题卡、粘性底栏、符号键盘、计时）。
+
+### 构建 / 打包（照旧，务必同步）
+```bash
+cd ~/workspace
+cp studypad/js/*.js studypad-app/www/js/ && cp studypad/css/style.css studypad-app/www/css/ && cp studypad/index.html studypad-app/www/index.html
+cd studypad-app && npx --yes @capacitor/cli@6 copy android
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 ANDROID_HOME=/root/android/sdk
+./android/gradlew -p android assembleDebug -x lint --console=plain
+cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk   # 注意文件名已改 墨知.apk
+```
+用户要求：**没说打包就不要打包**。
+
+### Git / GitHub
+- 仓库：`https://github.com/ywsbid/shici`，分支 `main`，远程 `origin` 已配置。
+- 本地分支已设上游 `origin/main`（`git config branch.main.remote origin` / `merge refs/heads/main`）。
+- 直连 `github.com:443` 在容器里不稳定（常超时）；`api.github.com` 通。推送可用 GitHub API 脚本（blobs → trees(base_tree) → commits → PATCH ref）。
+- 上次状态：远端 `main` 最新提交是 API 创建的（内容=本地 `42dcf2b`），本地仍 `ahead 1`。远端还有旧的 `拾词.apk` 未删。token 曾在对话里出现，建议用户撤销重发。
+- 用户手机上 Git 工具可能报「连接远程仓库失败或超时」——建议换网络或开 App 设置「运行环境 → 网络代理」后推送。
+
+### 其他已知点
+- 微信只能发 9 图；整套实机截图在 `/tmp/sp/promo/`（01-home … 20-settings），未做 P 图。
+- 图片预览模糊是聊天压缩，原图清晰。
+
+## 更新日志页面 + www 同步（2026-12-15，未打包）
+
+- `studypad/js/main.js` 顶部新增 `CHANGELOG`（v1.1 2026-12-15 / v1.0 2026-12-14），`renderChangelog()` 页面；「我的」页设置卡新增 `#meChangelog`「更新日志」入口；样式 `.changelog-*` 在 style.css 末尾（含 has-bg 半透明）。
+- `studypad-app/android/app/build.gradle` 版本号改为 `versionCode 2 / versionName 1.1`。
+- **同步**：`studypad/` 已同步到 `studypad-app/www/` 并执行 `cap copy android`（此前 www/安卓 assets 缺「自定义背景」）。下次打包会包含背景与更新日志。
+- 核实：英语 504 词无重复（id/英文均唯一）；335 词缺例句、99 词缺音标、28 词缺词性。首页 CTA/说明在 420px 宽度不换行，未改样式。
+- `README-交接.md` 已重写为当前准确信息。
+- 未执行 Git 提交/推送，未打包 APK。
+
+## 数学题库扩充（2026-12-15，v1.2，未打包）
+
+- `studypad/js/data-math.js` 各章末尾追加 14 题（原有题目顺序未动，id 不变）：新定义 5、数学史 4、趣味 4、应用题 1；全部附分步解析。
+  - 新题：对称方程（m=2）、九章算术户高（9.6 尺）、药品降价（20%）、原点抛物线（m=−1）、抛球最高点（20m）、九章算术直田（长多阔 12 步）、反比例矩形面积（k=12）、反比例过点（m=−3）、正方形最小旋转对称角（90°）、钟面分针旋转（6）、墨经圆与弦心距（3）、圆桌桌布（2.6m）、同心圆交切弦长（8）、九章算术圆材直径（26 寸）。
+- 题库现共 196 题：选择 77 / 填空 119；标签：应用题 19、几何 17、趣味 12、新定义 10、数学史 6、无标签 132；每章 57/33/19/21/45/21。
+- `CHANGELOG` 加 v1.2 条；安卓 `versionCode 3 / versionName 1.2`；README 同步 196 题。
+
+## 功能性改进：试卷未完成自动保存（2026-12-15，v1.3，未打包）
+
+- `store.js` 新增 `studypad.paper-draft.v1`：`loadPaperDraft/savePaperDraft/clearPaperDraft`；导出/导入/清除记录包含它。
+- `main.js`：`startPaper` 及作答输入/选项/解题区/草稿文字变化时调用 `persistPaperDraft()`（保存题 id、方向、答案、解题过程、已用时间、配置）；退出考试弹窗改为「作答已自动保存，可在试卷页继续」。
+- 试卷配置页顶部出现「继续未完成的试卷」卡片（显示卷名/已答/用时，按钮「继续作答」/「放弃」）；`resumePaperDraft()` 按 id 重建题目并恢复答案、解题区与计时。
+- 新建试卷若已有未完成试卷会二次确认并放弃旧存档；交卷后 `clearPaperDraft()`。
+- 验证：headless 完成开始→作答→退出→继续→交卷/放弃全流程，草稿键正确增删，恢复后答案与已答数一致，无控制台报错。
+
+## 功能与逻辑增强（2026-12-15，v1.4，未打包）
+
+- 首页：有未完成试卷时显示「继续未完成的试卷」入口（`#resumePaperHome`）。
+- 错题本数学：新增「试卷式复盘」按钮（`#wbMathPaper`，整卷 `startPaper`，自动保存可续），保留「直接重练」。
+- 学习报告：近 7 天柱子可点击，显示 `#dayDetail`（日期、新学词、默写次数/正确率、数学题数/正确率）。
+- 单词详情：新增「加入/移出错题本」「标记已掌握」「移回学习中」（`toWrong/toMastered/toLearning`）。
+- 逻辑修复：
+  - `clearSaved` 补清 `studypad.study.v1` 和 `studypad.remind-shown`（之前清除记录后首页仍显示「继续上次学」）。
+  - `useLibrary` 换词库时补清 wrongDone/papers/drafts/paper-config/study/paper-draft。
+  - `exportData` 增加 `settings`（不含体积大的 `bgImage`）；`importData` 合并设置、保留当前背景图、清空过期 study 状态；导入页导入后重应用外观并重排提醒定时器。
+  - 试卷计时每 10 秒把已用时写进未完成试卷存档。
+  - 每日提醒：`scheduleRemindCheck()` 按设定时间定时触发，启动/设置变更/导入后重排（不再只在首页渲染时检查）。
+- 验证：新功能点与逻辑项均通过 headless 实测（含导出导入设置、清除/换库清理、提醒开关、错题复盘、首页续卷入口），无控制台报错。
+
+## 设置内「检查更新」（2026-12-15，v1.5，未打包）
+
+- `version.json`（仓库根目录，随源码推到 GitHub main）：`{ versionCode, versionName, notes[], apkUrl, pageUrl }`。以后发版更新这里的版本/说明，并把新的 `墨知.apk` 推到仓库根目录（同名覆盖）。
+- `main.js`：
+  - 版本常量 `APP_VERSION_NAME='1.5' / APP_VERSION_CODE=6`（与 build.gradle 保持一致）；安卓端优先读原生 `AndroidTTS.versionName()/versionCode()`。
+  - 更新源 `UPDATE_MANIFEST_URLS`：GitHub raw → jsDelivr，8 秒超时依次尝试。
+  - 设置页新增「关于」：当前版本、`#updateRow`「检查更新」→ `renderUpdatePage()`、`#logRow` 更新日志。
+  - 检查页自动检查，显示检查中/已是最新/发现新版本（版本号+说明+下载按钮）/失败可重试；下载用 `AndroidTTS.openUrl` 调起系统浏览器，网页环境回退 `window.open`。
+- `MainActivity.java` 的 `AndroidTTS` 桥新增 `openUrl(url)`、`versionName()`、`versionCode()`；原 TTS 方法未动。
+- ⚠️ 该功能依赖 `version.json` 和最新 `墨知.apk` 已在 GitHub 仓库 main 分支；未推送前检查会失败或显示旧版本（远端现有 墨知.apk 是旧构建）。
+- 验证：`node --check`；无头浏览器 mock 三种检查结果验证页面与按钮；`./gradlew compileDebugJavaWithJavac` 编译 Java；同步 www/安卓 assets。
+
+## 逻辑修复：背词自动显示释义 + 安卓返回键（2026-12-15，并入 v1.5，未打包）
+
+- 修复 `autoReveal` 逻辑相反：`startStudy/restoreStudy/next/跳过/撤销` 统一用 `app.settings.autoReveal !== false`（默认开=直接显示释义；关=先隐藏，点卡片/按钮显示）；之前条件写成 `=== false` 且切下一词固定隐藏。
+- 安卓实体返回键：`MainActivity.onBackPressed()` 调 `window.__mozhiBack()`，返回 `true` 则消费，否则走系统返回。
+  - `main.js` 新增 `handleBackAction()`：优先关草稿纸/选择层/答案卡/目标层，其次调 `app.backFn`（`setTop` 传入的返回回调），Tab 根页回首页，首页返回 `false` 退出。
+- 验证：headless 测了自动显示开/关、下一词、弹层关闭、子页/Tab/首页返回、首页返回 false；Java 编译通过。
+
+## 视觉与操作手感升级（2026-12-15，并入 v1.5，未打包）
+
+- `style.css` 末尾追加「视觉质感升级」大段：柔和径向渐变背景、卡片统一软阴影（`--shadow-1/2`）、图标徽章渐变、主按钮渐变+高光+投影、进度条渐变柔光、今日目标卡渐变+氛围光、悬浮毛玻璃底部导航（`position:fixed` 胶囊 + 内容底距 92px）、输入框聚焦高亮、弹层背景虚化与上滑动画、Toast 毛玻璃、按压反馈（行/科目卡/选项/chip/按钮）与过渡动效、`prefers-reduced-motion` 降级。
+- 背词卡 `.word-card` 改为居中渐变质感卡片（最小高度、圆角 24、柔光装饰、揭示上浮动画）。
+- 兼容主题色（全部用 `--accent/--accent-soft` 派生）和自定义背景（`html.has-bg` 半透明覆盖保持）。
+- 验证：headless 截图检查首页/学习/背词/背词隐藏态/答题/我的/设置/弹层/蓝色主题；无横向溢出、无控制台报错。

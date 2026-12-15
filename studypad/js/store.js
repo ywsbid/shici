@@ -10,6 +10,7 @@ const KEY_STUDY = 'studypad.study.v1';
 const KEY_PAPERS = 'studypad.papers.v1';
 const KEY_DRAFTS = 'studypad.drafts.v1';
 const KEY_PAPER_CONFIG = 'studypad.paper-config.v1';
+const KEY_PAPER_DRAFT = 'studypad.paper-draft.v1';
 
 export const DAILY_GOAL = 15;
 
@@ -87,8 +88,14 @@ export function useLibrary(id) {
     write(KEY_PROGRESS_V1, {});
     write(KEY_FAVS, []);
     write(KEY_WRONG, []);
+    write(KEY_WRONG_DONE, []);
     write(KEY_DAILY, {});
     write(KEY_DAILY_V1, {});
+    write(KEY_PAPERS, []);
+    write(KEY_DRAFTS, {});
+    write(KEY_PAPER_CONFIG, null);
+    write(KEY_STUDY, null);
+    try { localStorage.removeItem(KEY_PAPER_DRAFT); } catch {}
     write(KEY_LIB, id);
   }
 }
@@ -388,6 +395,19 @@ export function savePaperConfig(config) {
   write(KEY_PAPER_CONFIG, config);
 }
 
+// 未完成的试卷：作答后自动保存，下次可继续
+export function loadPaperDraft() {
+  const d = read(KEY_PAPER_DRAFT, null);
+  return d && typeof d === 'object' && Array.isArray(d.ids) && d.ids.length ? d : null;
+}
+export function savePaperDraft(draft) {
+  if (!draft) { clearPaperDraft(); return; }
+  write(KEY_PAPER_DRAFT, draft);
+}
+export function clearPaperDraft() {
+  try { localStorage.removeItem(KEY_PAPER_DRAFT); } catch {}
+}
+
 export function loadSettings() {
   return { autoSpeak: false, dictateBatch: 10, dictateMode: 'mix', dailyGoal: DAILY_GOAL, ...read(KEY_SETTINGS, {}) };
 }
@@ -404,6 +424,9 @@ export function saveSettings(patch) {
 }
 
 export function exportData() {
+  // 背景图片是 base64，体积可能很大，不込备份；其余设置随备份走
+  const settings = { ...loadSettings() };
+  delete settings.bgImage;
   return JSON.stringify({
     exportedAt: new Date().toISOString(),
     version: 2,
@@ -414,6 +437,8 @@ export function exportData() {
     daily: read(KEY_DAILY, {}),
     papers: loadPapers(),
     drafts: loadDrafts(),
+    paperDraft: loadPaperDraft(),
+    settings,
   }, null, 2);
 }
 
@@ -450,6 +475,16 @@ export function importData(text) {
   if (Array.isArray(obj.wrongDone)) write(KEY_WRONG_DONE, obj.wrongDone);
   if (Array.isArray(obj.papers)) write(KEY_PAPERS, obj.papers.slice(0, 15));
   if (obj.drafts && typeof obj.drafts === 'object' && !Array.isArray(obj.drafts)) write(KEY_DRAFTS, obj.drafts);
+  if (obj.paperDraft && typeof obj.paperDraft === 'object' && Array.isArray(obj.paperDraft.ids)) write(KEY_PAPER_DRAFT, obj.paperDraft);
+  else clearPaperDraft();
+  if (obj.settings && typeof obj.settings === 'object' && !Array.isArray(obj.settings)) {
+    const cur = loadSettings();
+    const next = { ...cur, ...obj.settings };
+    if (!('bgImage' in obj.settings)) next.bgImage = cur.bgImage || '';
+    write(KEY_SETTINGS, next);
+  }
+  // 导入后旧的“继续上次学”队列可能已过期
+  write(KEY_STUDY, null);
   return true;
 }
 
@@ -464,4 +499,7 @@ export function clearSaved() {
   write(KEY_PAPERS, []);
   write(KEY_DRAFTS, {});
   write(KEY_PAPER_CONFIG, null);
+  write(KEY_STUDY, null);
+  clearPaperDraft();
+  try { localStorage.removeItem('studypad.remind-shown'); } catch {}
 }

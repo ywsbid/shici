@@ -2,7 +2,7 @@ import { units } from './data-part4.js';
 import { mathUnits, mathQuiz } from './data-math.js';
 import { grammarTopics } from './data-grammar.js';
 import { mountTools } from './tools.js';
-import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, DAILY_GOAL, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, markMathDone, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone } from './store.js';
+import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, DAILY_GOAL, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft } from './store.js';
 
 // 科目注册表：每个科目有自己的单元与条目；条目统一字段 en(正面) / cn(背面)
 // 把 mathQuiz 转到和英语一样的 units 结构（仅用于首页科目卡片统计）
@@ -81,9 +81,79 @@ const app = {
   mathQuiz: null,
   paper: null,
   tab: 'home',
+  backFn: null,
   cleanups: [],
   tabbar: document.getElementById('tabbar'),
 };
+
+// 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
+const APP_VERSION_NAME = '1.5';
+const APP_VERSION_CODE = 6;
+const UPDATE_MANIFEST_URLS = [
+  'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
+  'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
+];
+
+// 更新日志（新→旧）
+const CHANGELOG = [
+  {
+    version: 'v1.5', date: '2026-12-15', title: '检查更新', items: [
+      '设置新增「检查更新」：联网获取最新版本号与更新说明',
+      '有新版本时可打开下载链接，覆盖安装即可保留学习记录',
+      '设置里显示当前安装包版本号，并新增更新日志入口',
+      '每日提醒改为到点自动触发，不再只在首页渲染时检查',
+      '修复：「背词自动显示释义」开关逻辑相反、切到下一词失效',
+      '安卓系统返回键支持页内返回（先关弹层/返回上一页，首页再退出）',
+      '视觉升级：柔和渐变背景、卡片软阴影、毛玻璃悬浮底部导航',
+      '背词卡改为居中质感卡片；按钮/进度条渐变；卡片与选项按压反馈、揭示与弹层过渡动效',
+    ],
+  },
+  {
+    version: 'v1.4', date: '2026-12-15', title: '操作与逻辑增强', items: [
+      '首页显示「继续未完成的试卷」入口',
+      '错题本数学新增「试卷式复盘」，整卷统一判分',
+      '学习报告近 7 天柱子可点击，查看当天学习明细',
+      '单词详情可加入/移出错题本、标记已掌握、移回学习中',
+      '导出/导入包含设置（背景图除外）；导入后立即应用外观',
+      '修复：清除记录/换词库/导入时残留的继续学习、未完成试卷等状态',
+      '未完成试卷每 10 秒自动保存计时；每日提醒到点自动触发',
+    ],
+  },
+  {
+    version: 'v1.3', date: '2026-12-15', title: '试卷自动保存', items: [
+      '试卷做到一半退出时自动保存，回到试卷页可点「继续作答」',
+      '作答、选项、解题区实时保存，重新进入后计时接着累计',
+      '可放弃未完成的试卷；交卷后自动清除保存',
+    ],
+  },
+  {
+    version: 'v1.2', date: '2026-12-15', title: '数学题库扩充', items: [
+      '数学题库新增 14 题：新定义 5 题、数学史 4 题、趣味 4 题、应用题 1 题',
+      '新题出自《九章算术》《墨经》等，全部附分步解析',
+      '题库共 6 章 196 题，原有题目顺序与进度不受影响',
+    ],
+  },
+  {
+    version: 'v1.1', date: '2026-12-15', title: '设置与体验增强', items: [
+      '设置新增自定义背景（预设/相册选图 + 透明度）、字体大小、主题色',
+      '设置新增背词自动显示释义、英语发音口音、每日目标、每日提醒',
+      '英语语法复习：8 个语法点，要点 + 练习 + 结果页',
+      '工具：函数绘图、英语造句（本地规则检查与参考修改）',
+      '错题本分「待攻克 / 已掌握」，可手动标记',
+      '背词学习顺序、各组选择层、跳过按钮；界面整体精简紧凑',
+    ],
+  },
+  {
+    version: 'v1.0', date: '2026-12-14', title: '墨知上线', items: [
+      '应用改名「墨知 / MoZhi」，启用新图标',
+      '数学题库 182 题：选择 + 填空、几何图形、应用题分步解析',
+      '真试卷纸面试卷模式：数学卷 / 英语卷，计时、答题卡、历史回看',
+      '数学草稿纸、解题区、符号快捷键盘；错题复盘',
+      '首页今日目标、学习/练习/工具/错题与收藏分区',
+      '底部四个 Tab：首页 / 学习 / 试卷 / 我的',
+    ],
+  },
+];
 
 // ---------- 底部导航 ----------
 const TABS = [
@@ -260,7 +330,20 @@ function speakIfAuto(text) {
   if (app.settings.autoSpeak) speak(text);
 }
 
-// 每日提醒：开启后，当天还没学习且已到设定时间，首次进入首页给一次轻提示
+// 每日提醒：开启后，当天还没学习且已到设定时间，首次进入首页或到点时给一次轻提示
+let remindTimer = null;
+function scheduleRemindCheck() {
+  if (remindTimer) { clearTimeout(remindTimer); remindTimer = null; }
+  if (!app.settings.remindEnabled) return;
+  const [hh, mm] = String(app.settings.remindTime || '20:00').split(':').map(Number);
+  const now = new Date();
+  const target = new Date(now);
+  target.setHours(hh || 20, mm || 0, 0, 0);
+  if (target <= now) target.setDate(target.getDate() + 1);
+  const delay = Math.min(target.getTime() - now.getTime(), 2147483647);
+  remindTimer = setTimeout(() => { maybeRemindStudy(); scheduleRemindCheck(); }, delay);
+}
+
 function maybeRemindStudy() {
   if (!app.settings.remindEnabled) return;
   const now = new Date();
@@ -281,6 +364,7 @@ function maybeRemindStudy() {
 
 function setTop(title, sub, backTo) {
   hideTabbar();
+  app.backFn = typeof backTo === 'function' ? backTo : null;
   app.bar.innerHTML = '';
   if (backTo) {
     const b = el(`<button class="icon-btn back" aria-label="返回">${ICON.back}</button>`);
@@ -296,6 +380,39 @@ function show(node, { noScroll = false } = {}) {
   if (noScroll) node.classList.add('no-scroll');
   app.el.appendChild(node);
 }
+
+// 安卓实体返回键：先关浮层，再返回上一页；在首页时交给系统退出
+function handleBackAction() {
+  const draft = document.querySelector('.draft-overlay');
+  if (draft) {
+    const close = draft.querySelector('#draftClose');
+    if (close) close.click(); else draft.remove();
+    return true;
+  }
+  const sheets = document.querySelectorAll('.pick-sheet');
+  if (sheets.length) {
+    const top = sheets[sheets.length - 1];
+    const close = top.querySelector('.pick-close');
+    if (close) close.click(); else top.remove();
+    return true;
+  }
+  const sheet = document.querySelector('.goal-sheet');
+  if (sheet) {
+    const close = sheet.querySelector('#sheetClose, #goalCancel, .btn.quiet');
+    if (close) close.click(); else sheet.remove();
+    return true;
+  }
+  if (app.backFn) {
+    try { app.backFn(); } catch {}
+    return true;
+  }
+  if (app.tab && app.tab !== 'home') {
+    renderTab('home');
+    return true;
+  }
+  return false;
+}
+window.__mozhiBack = handleBackAction;
 
 // 每个页面渲染前先清掉上一页注册的监听，避免泄漏
 function resetCleanups() {
@@ -494,6 +611,7 @@ function renderHome() {
   const enRemain = Math.max(0, dailyGoal - enTodayCount);
   const todayPick = pickTodayWords(enRemain || 10);
   const savedStudy = restoreStudy();
+  const unfinishedPaper = loadPaperDraft();
   const mathToday = today.math || 0;
   // today.done 是「英语词(去重) + 数学题」的混合项数；英语词数用 store 的 enDone，不把数学算进去
   const goalDoneFlag = goalPct >= 100;
@@ -535,6 +653,16 @@ function renderHome() {
         <div class="grow">
           <div class="rr-t">继续上次学 · 第 ${savedStudy.index + 1}/${savedStudy.queue.length}</div>
           <div class="rr-s">${esc(savedStudy.label)}</div>
+        </div>
+        <div class="chev">${ICON.chev}</div>
+      </button>` : ''}
+
+      ${unfinishedPaper ? `
+      <button class="resume-row" id="resumePaperHome">
+        <div class="rr-ico">${ICON.paper}</div>
+        <div class="grow">
+          <div class="rr-t">继续未完成的试卷</div>
+          <div class="rr-s">${esc(unfinishedPaper.label || '')} · 已答 ${(unfinishedPaper.answers || []).filter(a => String(a || '').trim()).length}/${unfinishedPaper.ids.length} 题</div>
         </div>
         <div class="chev">${ICON.chev}</div>
       </button>` : ''}
@@ -592,6 +720,10 @@ function renderHome() {
   bindSubjectItems(view);
   view.querySelector('#goalEdit')?.addEventListener('click', () => openGoalPicker(dailyGoal));
   view.querySelector('#resumeStudy')?.addEventListener('click', continueStudy);
+  view.querySelector('#resumePaperHome')?.addEventListener('click', () => {
+    const d = loadPaperDraft();
+    if (d) resumePaperDraft(d);
+  });
   view.querySelector('#favEntryHome')?.addEventListener('click', () => renderFavBook(() => renderHome()));
   view.querySelector('#startToday').addEventListener('click', () => {
     if (enRemain > 0 && todayPick.list.length) {
@@ -697,6 +829,11 @@ function renderMe() {
           <div class="grow"><div class="name">设置</div><div class="meta">自动朗读、导出导入、清除记录</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
+        <button class="row" id="meChangelog">
+          <div class="unit-badge">≡</div>
+          <div class="grow"><div class="name">更新日志</div><div class="meta">查看每个版本的新功能与修复</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
       </div>
       <div class="tiny" style="margin-top:18px;line-height:1.7">学习记录保存在本机浏览器中，不会上传。后续会加入更多科目与年级。</div>
     </section>
@@ -706,6 +843,7 @@ function renderMe() {
   view.querySelector('#meWrong').addEventListener('click', () => renderWrongBook(() => renderMe()));
   view.querySelector('#meFav').addEventListener('click', () => renderFavBook(() => renderMe()));
   view.querySelector('#meSettings').addEventListener('click', renderSettings);
+  view.querySelector('#meChangelog').addEventListener('click', renderChangelog);
   show(view);
   showTabbar('me');
 }
@@ -794,7 +932,10 @@ function renderWrongBook(backTo = backToTab) {
               <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">已掌握</button>
             </div>`).join('')}
         </div>
-        <div style="margin-top:12px"><button class="btn primary" id="wbMathStart">开始重练这 ${mathQs.length} 道错题</button></div>
+        <div style="display:flex;gap:12px;margin-top:12px">
+          <button class="btn ghost" id="wbMathStart">直接重练</button>
+          <button class="btn primary" id="wbMathPaper">试卷式复盘（${mathQs.length} 题）</button>
+        </div>
       ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有待攻克的数学错题</div></div></div></div>`}
       ` : ''}
 
@@ -853,6 +994,13 @@ function renderWrongBook(backTo = backToTab) {
   view.querySelector('#wbMathStart')?.addEventListener('click', () => {
     curSubjectId = 'math';
     startMathQuiz(mathQs, '错题本', { wrongMode: true, backTo: () => renderWrongBook(backTo) });
+  });
+  view.querySelector('#wbMathPaper')?.addEventListener('click', () => {
+    curSubjectId = 'math';
+    startPaper({
+      subject: 'math', label: `错题复盘 · ${mathQs.length} 题`, list: mathQs, dirs: [],
+      answers: mathQs.map(() => ''), works: mathQs.map(() => ''), index: 0, startedAt: Date.now(), config: null,
+    });
   });
   show(view);
 }
@@ -1837,6 +1985,7 @@ function renderStats() {
 
       <div class="section-label"><h2>近 7 天</h2><span class="tiny">${today.learned || today.dictated || today.math ? `今天：${today.learned ? `学 ${today.learned} ` : ''}${today.dictated ? `默写 ${today.dictated}${acc !== null ? `（${acc}%）` : ''} ` : ''}${today.math ? `数学 ${today.math} 题${mathAcc !== null ? `（${mathAcc}%）` : ''}` : ''}` : '今天还没有学习记录'}</span></div>
       <div class="card week-chart" id="weekChart"></div>
+      <div class="card day-detail" id="dayDetail" hidden></div>
 
       <div class="section-label"><h2>快捷入口</h2></div>
       <div class="card">
@@ -1858,6 +2007,7 @@ function renderStats() {
   if (!days.some(d => d.learned + d.total + (d.math || 0) > 0)) {
     chart.innerHTML = '<div class="empty" style="padding:44px 0">近 7 天还没有学习记录</div>';
   } else {
+    const dayDetail = view.querySelector('#dayDetail');
     days.forEach(d => {
       const val = d.learned + d.total + (d.math || 0);
       const h = Math.round((val / maxDay) * 100);
@@ -1868,8 +2018,21 @@ function renderStats() {
         <div class="week-track"><i style="height:${h}%"></i></div>
         <div class="week-day">${d.label}</div>
       `;
+      col.addEventListener('click', () => {
+        chart.querySelectorAll('.week-col').forEach(x => x.classList.toggle('on', x === col));
+        const bits = [];
+        if (d.learned) bits.push(`新学单词 <b>${d.learned}</b> 个`);
+        if (d.total) bits.push(`默写 <b>${d.total}</b> 次 · 正确率 ${Math.round((d.correct / d.total) * 100)}%`);
+        if (d.math) bits.push(`数学 <b>${d.math}</b> 题 · 正确率 ${Math.round((d.mathOk / d.math) * 100)}%`);
+        dayDetail.innerHTML = `
+          <div class="dd-head"><span>${d.key} · 周${d.label}</span></div>
+          ${bits.length ? `<div class="dd-list">${bits.map(b => `<div class="dd-item">${b}</div>`).join('')}</div>` : '<div class="empty" style="padding:14px 0">当天没有学习记录</div>'}
+        `;
+        dayDetail.hidden = false;
+      });
       chart.appendChild(col);
     });
+    chart.querySelectorAll('.week-col').forEach(c => c.classList.add('clickable'));
   }
 
   view.querySelector('#favEntry').addEventListener('click', () => renderFavBook(() => renderStats()));
@@ -2041,6 +2204,7 @@ function renderWordDetail(w, unit) {
   setTop(subject().id === 'math' ? '知识点详情' : '单词详情', unitName(w.unit), () => renderWordList(unit));
   const p = app.progress[w.id];
   const m = masteryOf(w);
+  const inWrong = app.wrong.has(w.id);
   const statusText = [
     '还没学过',
     '学过，还没掌握',
@@ -2068,6 +2232,12 @@ function renderWordDetail(w, unit) {
         <button class="btn ghost" id="oneStudy">只看这个词</button>
         <button class="btn primary" id="oneDict">默写这个词</button>
       </div>
+      <div class="detail-actions">
+        <button class="text-btn" id="toWrong">${inWrong ? '移出错题本' : '加入错题本'}</button>
+        ${m < STAGE.MASTERED
+          ? '<button class="text-btn" id="toMastered">标记已掌握</button>'
+          : '<button class="text-btn" id="toLearning">移回学习中</button>'}
+      </div>
     </section>
   `);
   view.querySelector('#say').addEventListener('click', () => speak(w.en));
@@ -2079,6 +2249,27 @@ function renderWordDetail(w, unit) {
   });
   view.querySelector('#oneStudy').addEventListener('click', () => startStudy([w], w.en, () => renderWordDetail(w, unit)));
   view.querySelector('#oneDict').addEventListener('click', () => startDictation([w], w.en, 'en', () => renderWordDetail(w, unit)));
+  view.querySelector('#toWrong').addEventListener('click', () => {
+    if (app.wrong.has(w.id)) { removeWrong(w.id); toast('已移出错题本'); }
+    else { addWrong(w.id); toast('已加入错题本'); }
+    refreshStats();
+    renderWordDetail(w, unit);
+  });
+  view.querySelector('#toMastered')?.addEventListener('click', () => {
+    const prev = app.progress[w.id] || { stage: 0, streak: 0, ok: 0, bad: 0, dirs: {}, last: 0 };
+    saveProgressRecord(w.id, { ...prev, stage: STAGE.MASTERED, streak: Math.max(prev.streak || 0, 2), last: Date.now() });
+    removeWrong(w.id);
+    refreshStats();
+    toast('已标记为掌握');
+    renderWordDetail(w, unit);
+  });
+  view.querySelector('#toLearning')?.addEventListener('click', () => {
+    const prev = app.progress[w.id] || { stage: 0, streak: 0, ok: 0, bad: 0, dirs: {}, last: 0 };
+    saveProgressRecord(w.id, { ...prev, stage: STAGE.LEARNING, streak: 0, last: Date.now() });
+    refreshStats();
+    toast('已移回学习中');
+    renderWordDetail(w, unit);
+  });
   speakIfAuto(w.en);
   show(view);
 }
@@ -2104,7 +2295,7 @@ function startStudy(words, label, backTo, size) {
   }
   const list = size && size > 0 ? ordered.slice(0, size) : ordered;
   app.study = {
-    queue: list, total: words.length, index: 0, revealed: app.settings.autoReveal === false, label,
+    queue: list, total: words.length, index: 0, revealed: app.settings.autoReveal !== false, label,
     count: list.length, backTo: backTo || renderSubject, again: 0, solved: 0,
     remembered: 0, skipped: 0, busy: false,
     backLabel: null,
@@ -2139,7 +2330,7 @@ function restoreStudy() {
   if (st.index >= queue.length) return null;
   return {
     queue, total: st.total || queue.length, index: st.index,
-    revealed: app.settings.autoReveal === false, label: st.label || '上次学习', count: st.count || queue.length,
+    revealed: app.settings.autoReveal !== false, label: st.label || '上次学习', count: st.count || queue.length,
     backTo: renderHome, again: st.again || 0, solved: st.solved || 0,
     remembered: st.remembered || 0, skipped: st.skipped || 0, busy: false,
     backLabel: st.back || null,
@@ -2261,7 +2452,7 @@ function renderStudy() {
     }
     s.index += 1;
     s.solved = (s.solved || 0) + 1;
-    s.revealed = false;
+    s.revealed = app.settings.autoReveal !== false;
     persistStudy();
     renderStudy();
   }
@@ -2275,7 +2466,7 @@ function renderStudy() {
     if (s.busy) return;
     s.busy = true;
     s.index += 1;
-    s.revealed = false;
+    s.revealed = app.settings.autoReveal !== false;
     persistStudy();
     renderStudy();
   });
@@ -2326,7 +2517,7 @@ function undoLastStudy() {
   if (last.index !== s.queue.length - 1 && tail && tail.id === last.id) s.queue.pop();
   s.index = last.index;
   s.solved = last.solved;
-  s.revealed = false;
+  s.revealed = app.settings.autoReveal !== false;
   persistStudy();
   renderStudy();
 }
@@ -2860,16 +3051,74 @@ function makePaperFromCfg(cfg) {
 function startPaper(paper) {
   if (!paper.works) paper.works = paper.list.map(() => '');
   app.paper = paper;
+  persistPaperDraft(paper);
   renderPaperQuestion();
+}
+
+// 未完成的试卷：保存作答，下次可继续
+function persistPaperDraft(p = app.paper) {
+  if (!p) return;
+  savePaperDraft({
+    subject: p.subject,
+    label: p.label,
+    ids: p.list.map(x => x.id),
+    dirs: p.dirs || [],
+    answers: p.answers || [],
+    works: p.works || [],
+    elapsed: Math.max(0, Math.floor((Date.now() - (p.startedAt || Date.now())) / 1000)),
+    config: p.config || null,
+  });
+}
+
+function resumePaperDraft(draft) {
+  const pool = draft.subject === 'en'
+    ? SUBJECTS.en.units.flatMap(u => u.words)
+    : mathAllQuestions();
+  const map = new Map(pool.map(x => [x.id, x]));
+  const list = (draft.ids || []).map(id => map.get(id)).filter(Boolean);
+  if (!list.length || list.length !== draft.ids.length) {
+    clearPaperDraft();
+    toast('未完成的试卷已失效');
+    renderTab('paper');
+    return;
+  }
+  const answers = Array.isArray(draft.answers) && draft.answers.length === list.length ? draft.answers.slice() : list.map(() => '');
+  const works = Array.isArray(draft.works) && draft.works.length === list.length ? draft.works.slice() : list.map(() => '');
+  const elapsed = Math.max(0, Number(draft.elapsed) || 0);
+  startPaper({
+    subject: draft.subject,
+    label: draft.label || `${draft.subject === 'math' ? '数学' : '英语'}随机卷 · ${list.length} 题`,
+    list,
+    dirs: Array.isArray(draft.dirs) ? draft.dirs : [],
+    answers,
+    works,
+    index: 0,
+    startedAt: Date.now() - elapsed * 1000,
+    config: draft.config || null,
+  });
 }
 
 function renderPaperSetup() {
   resetCleanups();
   refreshStats();
   const cfg = paperCfg;
+  const draft = loadPaperDraft();
   setTop('试卷', '随机组卷 · 最后统一判分');
   const view = el(`
     <section class="view paper-view">
+      ${draft ? `
+      <div class="card paper-resume" id="paperResumeCard">
+        <div class="paper-resume-head">
+          <div class="grow">
+            <div class="name">继续未完成的试卷</div>
+            <div class="meta">${esc(draft.label || (draft.subject === 'math' ? '数学卷' : '英语卷'))} · 已答 ${(draft.answers || []).filter(a => String(a || '').trim()).length}/${draft.ids.length} 题${draft.elapsed ? ` · 已用时 ${fmtDuration(draft.elapsed)}` : ''}</div>
+          </div>
+        </div>
+        <div class="paper-resume-actions">
+          <button class="btn ghost" id="dropPaper">放弃</button>
+          <button class="btn primary" id="resumePaper">继续作答</button>
+        </div>
+      </div>` : ''}
       <div class="seg paper-subj" id="paperSubj">
         <button class="${cfg.subject === 'math' ? 'on' : ''}" data-s="math">数学卷</button>
         <button class="${cfg.subject === 'en' ? 'on' : ''}" data-s="en">英语卷</button>
@@ -3029,7 +3278,21 @@ function renderPaperSetup() {
     histBox.appendChild(card);
   }
 
+  view.querySelector('#resumePaper')?.addEventListener('click', () => {
+    const d = loadPaperDraft();
+    if (d) resumePaperDraft(d);
+  });
+  view.querySelector('#dropPaper')?.addEventListener('click', () => {
+    if (!window.confirm('放弃这份未完成的试卷？')) return;
+    clearPaperDraft();
+    toast('已放弃未完成的试卷');
+    renderPaperSetup();
+  });
   startBtn.addEventListener('click', () => {
+    if (loadPaperDraft()) {
+      if (!window.confirm('开始新试卷将放弃未完成的试卷，确定继续？')) return;
+      clearPaperDraft();
+    }
     const paper = makePaperFromCfg(paperCfg);
     if (!paper) { toast('这个范围内没有可用的题'); return; }
     startPaper(paper);
@@ -3063,7 +3326,7 @@ function renderPaperQuestion() {
   const subjectName = isMath ? '数学' : '英语';
   const answeredCount = p.answers.filter(a => String(a || '').trim()).length;
   setTop(`${subjectName}考试`, `共 ${total} 题 · 交卷后统一判分`, () => {
-    if (window.confirm('退出本场考试？本卷作答不会保存')) { app.paper = null; renderTab('paper'); }
+    if (window.confirm('退出本场考试？作答已自动保存，可在试卷页继续。')) { persistPaperDraft(p); app.paper = null; renderTab('paper'); }
   });
 
   // 像真试卷一样分大题：数学 选择→填空；英语 英译中→中译英（list 生成时已排好序）
@@ -3195,12 +3458,14 @@ function renderPaperQuestion() {
   view.querySelectorAll('.paper-work-input').forEach(ta => {
     ta.addEventListener('input', () => {
       p.works[Number(ta.dataset.wi)] = ta.value;
+      persistPaperDraft(p);
       autoGrow(ta);
     });
   });
   view.querySelectorAll('.paper-input').forEach(inp => {
     inp.addEventListener('input', () => {
       p.answers[Number(inp.dataset.i)] = inp.value;
+      persistPaperDraft(p);
       updateAnswered();
     });
     inp.addEventListener('focus', () => {
@@ -3220,6 +3485,7 @@ function renderPaperQuestion() {
       const qi = Number(b.dataset.i);
       p.answers[qi] = b.dataset.opt;
       view.querySelectorAll(`.paper-opt[data-i="${qi}"]`).forEach(x => x.classList.toggle('sel', x === b));
+      persistPaperDraft(p);
       updateAnswered();
     });
   });
@@ -3249,6 +3515,7 @@ function renderPaperQuestion() {
       getText: isWord ? () => (p.works[i] || '') : null,
       setText: isWord ? (v) => {
         p.works[i] = v;
+        persistPaperDraft(p);
         const ta = view.querySelector(`.paper-work-input[data-wi="${i}"]`);
         if (ta) { ta.value = v; autoGrow(ta); }
       } : null,
@@ -3276,6 +3543,7 @@ function renderPaperQuestion() {
     const s = Math.floor((Date.now() - p.startedAt) / 1000);
     const node = view.querySelector('#paperTimer');
     if (node) node.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    if (s > 0 && s % 10 === 0) persistPaperDraft(p);
   };
   tick();
   const iv = setInterval(tick, 1000);
@@ -3356,6 +3624,7 @@ function submitPaper() {
     wrongs: results.filter(r => !r.correct), config: p.config || null,
   };
   addPaper(record);
+  clearPaperDraft();
   app.paper = null;
   renderPaperResult(record, { fresh: true });
 }
@@ -3606,7 +3875,170 @@ function openDraftPad(item, opts = {}) {
   requestAnimationFrame(() => setTab(activeTab));
 }
 
+// ---------- 版本 / 检查更新 ----------
+function nativeBridge() {
+  return typeof window !== 'undefined' && window.AndroidTTS ? window.AndroidTTS : null;
+}
+
+function currentAppVersion() {
+  const fallback = { name: APP_VERSION_NAME, code: APP_VERSION_CODE };
+  const b = nativeBridge();
+  if (!b) return fallback;
+  try {
+    const name = typeof b.versionName === 'function' ? String(b.versionName() || '') : '';
+    const code = typeof b.versionCode === 'function' ? Number(b.versionCode() || 0) : 0;
+    if (name || code) return { name: name || fallback.name, code: code || fallback.code };
+  } catch {}
+  return fallback;
+}
+
+function openExternalUrl(url) {
+  if (!url) return false;
+  const b = nativeBridge();
+  if (b && typeof b.openUrl === 'function') {
+    try { b.openUrl(url); return true; } catch {}
+  }
+  try { window.open(url, '_blank', 'noopener'); return true; } catch { return false; }
+}
+
+function compareVersionNumbers(remote, cur) {
+  const rc = Number(remote.versionCode) || 0;
+  const cc = Number(cur.code) || 0;
+  if (rc && cc) return rc - cc;
+  const parse = v => String(v || '').replace(/^v/i, '').split(/[^0-9]+/).filter(Boolean).map(n => parseInt(n, 10) || 0);
+  const a = parse(remote.versionName);
+  const b = parse(cur.name);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] || 0) - (b[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+async function fetchUpdateManifest() {
+  let lastErr = '';
+  for (const url of UPDATE_MANIFEST_URLS) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    try {
+      const sep = url.includes('?') ? '&' : '?';
+      const res = await fetch(`${url}${sep}t=${Date.now()}`, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      if (!res.ok) { lastErr = `HTTP ${res.status}`; continue; }
+      const data = await res.json();
+      if (!data || (!data.versionName && !data.versionCode)) { lastErr = '版本信息格式不对'; continue; }
+      return data;
+    } catch (e) {
+      lastErr = e && e.name === 'AbortError' ? '请求超时' : (e && e.message) || '网络错误';
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  throw new Error(lastErr || '检查失败');
+}
+
+function renderUpdatePage() {
+  resetCleanups();
+  setTop('检查更新', '', renderSettings);
+  const cur = currentAppVersion();
+  const view = el(`
+    <section class="view update-view">
+      <div class="card update-current">
+        <div class="update-ver">墨知 <b>v${esc(cur.name)}</b><span class="tiny">版本号 ${cur.code || '-'}</span></div>
+        <div class="tiny">检查更新会联网读取 GitHub 上的版本信息。</div>
+      </div>
+      <div id="updateBody"></div>
+      <div class="update-foot"><button class="btn ghost" id="updateRecheck">重新检查</button></div>
+    </section>
+  `);
+  const body = view.querySelector('#updateBody');
+  let state = { status: 'checking', remote: null, error: '' };
+
+  const paint = () => {
+    if (!body.isConnected) return;
+    if (state.status === 'checking') {
+      body.innerHTML = '<div class="card update-status"><div class="update-status-main">正在检查更新…</div><div class="tiny">请稍候</div></div>';
+      view.querySelector('#updateRecheck').hidden = true;
+      return;
+    }
+    view.querySelector('#updateRecheck').hidden = false;
+    if (state.status === 'error') {
+      body.innerHTML = `<div class="card update-status"><div class="update-status-main">检查更新失败</div><div class="tiny">${esc(state.error || '网络错误')}，请检查网络后重试</div></div>`;
+      return;
+    }
+    const r = state.remote || {};
+    const notes = Array.isArray(r.notes) ? r.notes : (r.notes ? [String(r.notes)] : []);
+    const notesHtml = notes.length ? `<ul class="update-notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
+    if (state.status === 'available') {
+      const hasLink = !!(r.apkUrl || r.pageUrl);
+      body.innerHTML = `
+        <div class="card update-status">
+          <div class="update-status-main">发现新版本 <b>v${esc(r.versionName || r.versionCode || '')}</b></div>
+          <div class="tiny">当前 v${esc(cur.name)}，下载覆盖安装即可，学习记录不会丢失。</div>
+          ${notesHtml}
+          <div style="margin-top:14px">
+            <button class="btn primary" id="downloadUpdate" ${hasLink ? '' : 'disabled'}>${hasLink ? '下载新版本' : '暂无下载链接'}</button>
+          </div>
+          ${r.pageUrl ? `<button class="text-btn update-page-link" id="openUpdatePage">如果下载失败，打开备用链接</button>` : ''}
+        </div>`;
+      body.querySelector('#downloadUpdate')?.addEventListener('click', () => {
+        const url = r.apkUrl || r.pageUrl;
+        if (!openExternalUrl(url)) toast('无法打开下载链接，请手动复制地址');
+        else toast('已打开下载链接，请在浏览器中下载安装');
+      });
+      body.querySelector('#openUpdatePage')?.addEventListener('click', () => {
+        if (!openExternalUrl(r.pageUrl)) toast('无法打开链接');
+      });
+    } else {
+      body.innerHTML = `
+        <div class="card update-status">
+          <div class="update-status-main">已是最新版本</div>
+          <div class="tiny">当前 v${esc(cur.name)}${r.versionName ? `，线上版本 v${esc(r.versionName)}` : ''}</div>
+          ${notesHtml}
+        </div>`;
+    }
+  };
+
+  const check = async () => {
+    state = { status: 'checking', remote: null, error: '' };
+    paint();
+    try {
+      const data = await fetchUpdateManifest();
+      state = { status: compareVersionNumbers(data, cur) > 0 ? 'available' : 'latest', remote: data, error: '' };
+    } catch (e) {
+      state = { status: 'error', remote: null, error: String((e && e.message) || '网络错误') };
+    }
+    paint();
+  };
+
+  view.querySelector('#updateRecheck').addEventListener('click', check);
+  show(view);
+  check();
+}
+
 // ---------- 更多 ----------
+function renderChangelog() {
+  resetCleanups();
+  setTop('更新日志', '', renderMe);
+  const view = el(`
+    <section class="view changelog-view">
+      ${CHANGELOG.map((r, i) => `
+        <div class="card changelog-card">
+          <div class="changelog-head">
+            <span class="changelog-ver">${esc(r.version)}</span>
+            <span class="changelog-date">${esc(r.date)}</span>
+            ${i === 0 ? '<span class="changelog-now">当前</span>' : ''}
+          </div>
+          <div class="changelog-title">${esc(r.title)}</div>
+          <ul class="changelog-list">
+            ${r.items.map(t => `<li>${esc(t)}</li>`).join('')}
+          </ul>
+        </div>`).join('')}
+      <div class="tiny" style="margin-top:18px;line-height:1.7">更新内容会记录在这里。</div>
+    </section>
+  `);
+  show(view);
+}
+
 function renderSettings() {
   resetCleanups();
   refreshStats();
@@ -3615,6 +4047,7 @@ function renderSettings() {
   const enKnown = learnedCount(enWords);
   const enMastered = enWords.filter(w => masteryOf(w) === STAGE.MASTERED).length;
   const mp = mathProgress();
+  const curVer = currentAppVersion();
   const view = el(`
     <section class="view">
       <div class="card" style="margin-top:8px">
@@ -3689,6 +4122,22 @@ function renderSettings() {
         </button>
       </div>
 
+      <div class="section-label"><h2>关于</h2></div>
+      <div class="card">
+        <div class="row">
+          <div class="grow"><div class="name">当前版本</div><div class="meta">墨知 MoZhi</div></div>
+          <span class="row-value" id="appVer">v${esc(curVer.name)}</span>
+        </div>
+        <button class="row" id="updateRow">
+          <div class="grow"><div class="name">检查更新</div><div class="meta">联网获取最新版本信息</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="logRow">
+          <div class="grow"><div class="name">更新日志</div><div class="meta">查看每个版本的新功能与修复</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+
       <div class="tiny" style="margin-top:18px;line-height:1.7">学习记录保存在本机浏览器中，不会上传。后续会加入更多科目与年级。</div>
     </section>
   `);
@@ -3708,10 +4157,12 @@ function renderSettings() {
     if (on && 'Notification' in window && Notification.permission === 'default') {
       try { Notification.requestPermission(); } catch {}
     }
+    scheduleRemindCheck();
     toast(on ? '将在每天设定时间提醒学习' : '已关闭每日提醒');
   });
   view.querySelector('#remindTime').addEventListener('change', e => {
     app.settings = saveSettings({ remindTime: e.currentTarget.value || '20:00' });
+    scheduleRemindCheck();
     toast(`提醒时间已设为 ${app.settings.remindTime}`);
   });
   view.querySelector('#accentRow').addEventListener('click', () => {
@@ -3752,6 +4203,8 @@ function renderSettings() {
     ].map(o => ({ label: o.label, desc: o.desc, on: cur === o.val, onToggle: () => { app.settings = saveSettings({ theme: o.val }); applyAppearance(); } })), { onClose: () => renderSettings() });
   });
   view.querySelector('#bgRow').addEventListener('click', () => renderBackgroundPicker());
+  view.querySelector('#updateRow').addEventListener('click', renderUpdatePage);
+  view.querySelector('#logRow').addEventListener('click', renderChangelog);
   view.querySelector('#exportBtn').addEventListener('click', () => renderExport());
   view.querySelector('#importBtn').addEventListener('click', () => renderImport());
   view.querySelector('#clearBtn').addEventListener('click', () => {
@@ -3811,6 +4264,9 @@ function renderImport() {
     const text = view.querySelector('#dataBox').value;
     if (!importData(text)) { toast('内容不是有效的学习记录'); return; }
     refreshStats();
+    app.settings = loadSettings();
+    applyAppearance();
+    scheduleRemindCheck();
     toast('已导入学习记录');
     renderSettings();
   });
@@ -3931,4 +4387,5 @@ function renderBackgroundPicker() {
 
 tools.renderToolsHome = tools.renderToolsHome;
 applyAppearance();
+scheduleRemindCheck();
 renderHome();

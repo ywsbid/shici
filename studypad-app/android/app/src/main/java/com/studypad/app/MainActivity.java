@@ -1,5 +1,8 @@
 package com.studypad.app;
 
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.webkit.JavascriptInterface;
@@ -52,6 +55,58 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public boolean failed() {
         return ttsFailed;
+    }
+
+    @JavascriptInterface
+    public void openUrl(String url) {
+        if (url == null || url.isEmpty()) return;
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String versionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName == null ? "" : pi.versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
+    public int versionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (android.os.Build.VERSION.SDK_INT >= 28) return (int) pi.getLongVersionCode();
+            return pi.versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView == null) {
+            systemBack();
+            return;
+        }
+        webView.evaluateJavascript(
+            "(function(){try{return window.__mozhiBack ? String(window.__mozhiBack()) : 'false'}catch(e){return 'false'}})()",
+            value -> {
+                if (value != null && value.contains("true")) return;
+                systemBack();
+            }
+        );
+    }
+
+    @SuppressWarnings("deprecation")
+    private void systemBack() {
+        super.onBackPressed();
     }
 
     @Override
