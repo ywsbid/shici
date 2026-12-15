@@ -316,3 +316,62 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk   # 
 - 已推送 GitHub `main`：commit `6f8458e`（检查更新、试卷续做、逻辑修复、视觉升级、version.json、新 墨知.apk）。
 - 旧 `拾词.apk` 已从仓库删除（本地文件仍在，已被 .gitignore 忽略）。
 - 直连 github.com 仍超时，本次用 GitHub API（blobs → trees(base_tree) → commits → PATCH ref）推送；本地 main 与 origin/main 已对齐。
+
+## 错题章节筛选 + 报告单元/章节进度（2026-12-15，v1.6，未打包）
+
+- 错题本：`mathWrongChapter` 模块变量；顶部加 `#wbMathChapterPick`（只在有数学错题时显示），按章节筛选数学待攻克错题；「直接重练」「试卷式复盘」都只作用于当前筛选结果；章节在重练后失效自动回到全部。
+- 学习报告：新增「单元掌握」「章节掌握」两段（14 行），英语按单元显示已学/已掌握/百分比，数学按章显示做过/做对过/百分比；样式 `.unit-detail-card/.unit-detail-row/.unit-pct`。
+- 细节：`.detail-ph:empty { display:none }`。
+- 版本：本地 `APP_VERSION 1.6 / code 7`、`build.gradle 1.6 / 7`、更新日志加 v1.6；**`version.json` 仍保持 1.5**（远端 APK 还是 v1.5，等打包 v1.6 时一起更新推送，避免检查更新误导）。
+- 验证：headless 测了报告 14 行与章节数据、错题本两章筛选后数量/按钮文案、直接重练题数、无横向溢出、无报错；截图确认排版。www/安卓 assets 已同步。
+
+## 字体缩放修复 + 语法题扩充 + 随机题目工具（2026-12-15，v1.6，未打包）
+
+- **字体大小修复**：原 `applyAppearance()` 只改 `html fontSize`，而样式全是固定 px 所以无效。改为 `document.documentElement.style.zoom = String(scale)`，实测 1.15/1.3 整页缩放正常、无横向溢出（420 宽）。
+- **语法题扩充**：`data-grammar.js` 8 个语法点各加 4 题，3→7 题/点，共 24→56 题；重写为 JSON 格式导出（`export const grammarTopics = [...]`）。
+- **随机题目工具**（`tools.js`）：
+  - `TOOLS` 新增 `{ id:'random', name:'随机题目' }`（首页工具卡自动出现）。
+  - `renderRandomTool()`：学科 chips（全部/英语/数学）+「随机出一题」+ 题型列表；`RANDOM_TASKS` 注册表可继续加学科/题型。
+  - 已接入：英语造句（复用 `renderSentenceTool({fromRandom:true})`，返回回到随机题目页）、语法单选（`renderRandomGrammarQuestion()` 从 56 题随机抽，答题+解析+再来一题）、数学题库随机（主注入 `api.startRandomMath`，从 196 题随机抽一题走原刷题页）。
+  - `mountTools` 返回 `renderRandomTool`；main 传入 `startRandomMath`。
+- 版本沿用 1.6/code 7；`version.json` 仍 1.5（远端 APK 是 v1.5，打包 v1.6 时再一起更新推送）。
+- 验证：headless 测了字号切换保存与 zoom、随机题目各入口与返回、语法随机答题/再来一题、数学随机题返回随机页、语法列表 7 题、无报错；www/安卓 assets 已同步。
+
+## 英语词库扩充基础词（2026-12-15，v1.6，未打包）
+
+- 新增 `studypad/js/data-basic.js`：`unitsBasic = [{ unit: 9, title: 'Basic Words', words: [...] }]`，273 个基础常用词，全部含音标/词性/释义/例句（如 mother、friend、breakfast、weather、happy、because、between 等）；与现有 504 词去重后（put/live 被全局去重过滤）总词库 **777 词**（8 个课本单元 + Unit 9 基础词）。
+- `data-part4.js` 引入 `unitsBasic` 并拼到 `all` 最后；现有单元 id 不变（u1-0…不变），`studypad.libid` 保持 `renjiao-9a-2024-v1` 不动，旧进度不丢。
+- 造句/默写/背词/搜索/词库统计都会自动包含新词。
+- 更新日志 v1.6 加词库条目；shici-site 文案与 README 改为「504 词 + 基础词汇 273 词」。
+- 验证：词库 9 单元 777 词、id/en 均唯一、Unit 9 无缺例句；headless 测单元列表 9 个、Unit 9 单词列表与造句查词。
+- 顺带修复造句语义误判：新增基础词后「My mother is a teacher.」会被误判 A is B 不成立；现在表语前有限定词（a/an/the/my…）时跳过该语义否定，缺限定词仍正常提示。
+
+## 统一「按钮 → 底部选择层」（2026-12-15，并入 v1.6，未打包）
+
+- 首页每日目标 `openGoalPicker`：由旧 chips 弹层改为 `openPickSheet` 列表（10/15/20/30/50 项 + 描述）。
+- 设置「提醒时间」：`<input type=time>` 改为 `#remindTimeRow` 按钮，点开 `openPickSheet` 选择 06:00–23:30 每半小时 + 00:00（37 项，当前时间置顶兜底）。
+- 自定义背景：`#bgPresets` chips 改为 `#bgPresetPick` 选择按钮，弹出「无背景 / 预设 1–6」，`onClose` 后刷新预览与标签（相册图片显示「相册图片」）。
+- 随机题目：学科 chips + 题型列表改为 `#randomSubjectPick` / `#randomTypePick` 两个选择按钮（`api.openPickSheet` 由 main 注入），保留随机出题按钮；切换学科时自动重置不匹配的题型过滤。
+- 验证：headless 点击验证目标/提醒时间/背景预设/随机题目学科题型选择与返回，无报错；截图确认排版。
+
+## 科目页单元/章节收进「年级」按钮（2026-12-15，并入 v1.6，未打包）
+
+- 英语科目页：去掉平铺的 `#unitList` 行，改为 `#unitSection` 内「年级」`pick-btn #enUnitPick`（值：九年级上册 · 选择单元）；点击 `openPickSheet('九年级上册 · 选择单元', ...)` 列出 9 个单元（类型/词数/已学进度），选中 `renderWordList(u)`。搜索仍隐藏/恢复 `#unitSection`。
+- 数学科目页：去掉平铺的 `#mathChapters`，改为「年级」`#mathChapterPick`（值动态显示 `九年级上册 · N 题`，随难度/题型筛选更新）；点开 `openPickSheet('九年级上册 · 选择章节', ...)` 列出 6 章（题数/做对数/当前题型），选中走 `startMathQuiz(qs, '第 X 章 · 难度')`；搜索隐藏/恢复 `#unitSection`。
+- 验证：headless 测英语 9 单元选择→Unit 9（273 词）、返回、搜索隐藏恢复；数学 6 章选择→第 25 章刷题、返回、搜索隐藏恢复；无报错，截图确认排版。
+
+## 返回路径修复（2026-12-15，并入 v1.6，未打包）
+
+- 统一“从哪进回哪”：
+  - `renderSettings(backTo)`：首页设置按钮传入 `renderHome`，我的页用默认 `renderMe`；设置内选择层 onClose、清除记录后都保留 backTo。
+  - 设置子页 `renderExport/renderImport/renderBackgroundPicker/renderUpdatePage(settingsBack)`、`renderChangelog(backTo)` 全部沿用进入链，返回/保存/导入后回原设置页，再返回回到进入设置前的页面。
+  - `renderStudySetup(initialSource, backTo, initialUnit)` / `renderDictateSetup(...)`：返回默认仍科目页；收藏夹 `favStudy/favDict` 传 `renderFavBook(backTo)`；错题本 `wbEnStart` 传 `renderWrongBook(backTo)`；首页 `quickDict` 传 `renderHome`；开始学习/默写后返回 setup 时保留 backTo 与所选单元。
+  - `renderWordDetail(w, unit, backTo)`：默认回词表；搜索结果进入传 `renderSubject`，并新增 `enSearchQuery` 保留搜索词，返回仍是搜索结果。
+  - 试卷：`paper.backTo` 透传（错题本“试卷式复盘”）；考试退出、结果页返回/再来一套/只重做错题都回原入口；历史回看仍回试卷页。
+- 验证：headless 测首页→设置/默写、我的→设置、我的→收藏夹→背词设置、首页→错题本→英语默写设置/数学试卷复盘→退出/交卷、英语搜索→单词详情、单元选择→学习→返回保留 Unit 2、设置→背景→设置→首页，全部符合预期，无报错。
+
+## v1.6 打包与推送（2026-12-15）
+
+- 版本：`versionName 1.6 / versionCode 7`；`version.json` 已更新为 1.6（notes 汇总本轮功能），检查更新在 v1.5 设备上会提示新版。
+- 本地版本常量 `APP_VERSION_NAME 1.6 / APP_VERSION_CODE 7`、`build.gradle`、`version.json` 一致。
+- 已同步 `www/` 与安卓 assets 并打包到 `~/workspace/墨知.apk`。

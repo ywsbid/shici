@@ -1,13 +1,13 @@
 # 墨知（MoZhi）· 交接说明
 
-学习软件「墨知」：英语（人教版 2024 九年级上册 8 单元 504 词）+ 数学（同册 6 章 196 题）。
+学习软件「墨知」：英语（人教版 2024 九年级上册 8 单元 504 词 + 基础词汇 273 词）+ 数学（同册 6 章 196 题）。
 纯静态前端 + Capacitor 6 安卓壳，数据保存在本机 localStorage，不上传。
 
 ## 目录
 
 | 路径 | 作用 |
 |---|---|
-| `studypad/` | 前端源码（改这里）：`index.html`、`css/style.css`、`js/main.js`、`js/store.js`、`js/tools.js`、`js/data-part1..4.js`、`js/data-math.js`、`js/data-grammar.js`、`server.mjs` |
+| `studypad/` | 前端源码（改这里）：`index.html`、`css/style.css`、`js/main.js`、`js/store.js`、`js/tools.js`、`js/data-part1..4.js`、`js/data-basic.js`、`js/data-math.js`、`js/data-grammar.js`、`server.mjs` |
 | `studypad-app/` | Capacitor 6 安卓壳；`www/` 是前端副本，`android/` 是原生工程 |
 | `墨知.apk` | 构建好的安装包（发用户用这个） |
 | `HANDOVER.md` | 详细交接与历次更新记录 |
@@ -15,8 +15,8 @@
 
 ## 功能概览
 
-- 首页：今日目标、继续上次、学习科目卡、练习（刷数学题/默写/试卷）、工具（函数绘图、英语造句）、错题与收藏。
-- 英语：背单词、默写、收藏、错题本、语法复习（8 个语法点）、造句工具。
+- 首页：今日目标、继续上次、学习科目卡、练习（刷数学题/默写/试卷）、工具（随机题目、函数绘图、英语造句）、错题与收藏。
+- 英语：背单词、默写、收藏、错题本、语法复习（8 个语法点 56 题）、造句工具。
 - 数学：选择/填空/应用题/几何（内联 SVG 图），难度与题型筛选、草稿纸、错题复盘。
 - 试卷模式：数学卷 / 英语卷，真试卷纸面排版、计时、答题卡、历史回看；未完成试卷自动保存可继续。
 - 设置：自动朗读、每日提醒、口音、每日目标、字体大小、主题色、自定义背景、背词自动显示释义、导出/导入/清除。
@@ -44,7 +44,7 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 
 注意：
 - 不执行 `cap copy android` 的话 APK 里仍是旧前端。
-- 包名 `com.studypad.app`，版本 `versionName 1.5 / versionCode 6`（见 `android/app/build.gradle`）。
+- 包名 `com.studypad.app`，版本 `versionName 1.6 / versionCode 7`（见 `android/app/build.gradle`）。
 - 用户要求：没说打包就不要打包。
 
 ## 发版 / 检查更新

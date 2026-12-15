@@ -131,8 +131,9 @@ export const unitsPart4 = [
 import { unitsPart1 } from './data-part1.js';
 import { unitsPart2 } from './data-part2.js';
 import { unitsPart3 } from './data-part3.js';
+import { unitsBasic } from './data-basic.js';
 
-const all = unitsPart1.concat(unitsPart2, unitsPart3, unitsPart4);
+const all = unitsPart1.concat(unitsPart2, unitsPart3, unitsPart4, unitsBasic);
 const seenGlobal = new Set();
 export const units = all.map(u => {
   const words = u.words

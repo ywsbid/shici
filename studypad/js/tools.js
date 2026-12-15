@@ -1,4 +1,6 @@
 // 工具模块：函数绘图等小工具。由 main.js 注入依赖（el/esc/setTop/show/toast/app/renderHome）
+import { grammarTopics } from './data-grammar.js';
+
 export function mountTools(api) {
   const { el, esc, setTop, show, toast, app } = api;
   const COLORS = ['#1E6B52', '#B4762A', '#B0463C', '#2F5D8A', '#7A4B9A'];
@@ -421,6 +423,8 @@ export function mountTools(api) {
         add('warn', `表语名词缺限定词：${m[1]} ${m[3]}`, `be 动词后接可数名词单数时，前面要加 a/an/the，或改用复数 ${pluralOf(v)}。`);
       }
       if (isPlural) continue;
+      // 表语前有限定词（a teacher / my friend）是合理的 A is a B 表达，不做“语义不成立”误判
+      if (art) continue;
       const prev = s.slice(0, m.index).trim().split(/\s+/);
       let subjIdx = prev.length - 1;
       let subj = (prev[subjIdx] || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -514,8 +518,8 @@ export function mountTools(api) {
     return t;
   }
 
-  function renderSentenceTool() {
-    setTop('英语造句', '写一个句子，检查并解析', () => renderToolsHome());
+  function renderSentenceTool(opts = {}) {
+    setTop('英语造句', '写一个句子，检查并解析', opts && opts.fromRandom ? () => renderRandomTool() : () => renderToolsHome());
     const all = getWords();
     let currentWord = all.length ? all[Math.floor(Math.random() * all.length)] : { en: 'environment', ph: '', pos: 'n.', cn: '环境', ex: '', exCn: '' };
 
@@ -635,7 +639,131 @@ export function mountTools(api) {
     show(view);
   }
 
+  // ---------- 随机题目（各学科统一入口） ----------
+  const RANDOM_TASKS = [
+    { id: 'sentence', subject: 'en', subjectName: '英语', name: '英语造句', desc: '随机抽一个单词，写句子并检查语法', mark: 'Aa', open: () => renderSentenceTool({ fromRandom: true }) },
+    { id: 'grammar', subject: 'en', subjectName: '英语', name: '语法单选', desc: '从语法题库里随机抽一题', mark: 'G', open: () => renderRandomGrammarQuestion() },
+    { id: 'math', subject: 'math', subjectName: '数学', name: '题库随机', desc: '从数学题库里随机抽一题', mark: '∑', open: () => { if (api.startRandomMath) api.startRandomMath(); else toast('即将支持'); } },
+  ];
+  let randomSubject = 'all';
+  let randomTaskFilter = '';
+  let randomGrammarState = null;
+
+  function randomTaskPool() {
+    return RANDOM_TASKS.filter(t => randomSubject === 'all' || t.subject === randomSubject);
+  }
+
+  function pickRandomTask() {
+    const pool = randomTaskPool().filter(t => !randomTaskFilter || t.id === randomTaskFilter);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function renderRandomGrammarQuestion() {
+    if (!randomGrammarState) {
+      const pool = [];
+      grammarTopics.forEach(t => t.quiz.forEach(q => pool.push({ topic: t, q })));
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      randomGrammarState = { topic: pick.topic, q: pick.q, chosen: null };
+    }
+    const { topic, q, chosen } = randomGrammarState;
+    const answered = chosen !== null;
+    setTop('语法单选', `随机 · ${topic.title}`, () => { randomGrammarState = null; renderRandomTool(); });
+    const view = el(`
+      <section class="view grammar-view">
+        <div class="bar qd-bar"><i style="width:${answered ? 100 : 0}%"></i></div>
+        <div class="tiny" style="margin-top:6px">${esc(topic.unit)} · ${esc(topic.title)}</div>
+        <div class="grammar-stem">${esc(q.stem)}</div>
+        <div class="quiz-options" id="rgOpts">
+          ${q.options.map((o, i) => {
+            const L = 'ABCD'[i];
+            let cls = '';
+            if (answered && L === q.answer) cls = 'right';
+            else if (answered && chosen === L) cls = 'wrong';
+            return `<button class="quiz-opt ${cls}" data-opt="${L}" ${answered ? 'disabled' : ''}>
+              <span class="opt-letter">${L}</span><span class="opt-text">${esc(o)}</span>
+            </button>`;
+          }).join('')}
+        </div>
+        ${answered ? `
+          <div class="quiz-feedback ${chosen === q.answer ? 'ok' : 'bad'}">
+            <div class="qf-mark">${chosen === q.answer ? '✓ 答对了' : '✗ 答错了'} <span class="qf-answer">正确答案 ${q.answer}</span></div>
+            <div class="qf-explain">${esc(q.explain)}</div>
+          </div>
+          <div style="display:flex;gap:12px;margin-top:16px">
+            <button class="btn ghost" id="rgBack">返回随机题目</button>
+            <button class="btn primary" id="rgNext">再来一题</button>
+          </div>
+        ` : ''}
+      </section>
+    `);
+    view.querySelectorAll('.quiz-opt').forEach(b => {
+      b.addEventListener('click', () => {
+        if (randomGrammarState.chosen !== null) return;
+        randomGrammarState.chosen = b.dataset.opt;
+        renderRandomGrammarQuestion();
+      });
+    });
+    view.querySelector('#rgNext')?.addEventListener('click', () => { randomGrammarState = null; renderRandomGrammarQuestion(); });
+    view.querySelector('#rgBack')?.addEventListener('click', () => { randomGrammarState = null; renderRandomTool(); });
+    show(view);
+  }
+
+  function renderRandomTool() {
+    setTop('随机题目', '各科随机小练习', () => renderToolsHome());
+    const subjects = [
+      { id: 'all', name: '全部学科' },
+      { id: 'en', name: '英语' },
+      { id: 'math', name: '数学' },
+    ];
+    const subjectName = subjects.find(s => s.id === randomSubject)?.name || '全部学科';
+    const tasks = randomTaskPool();
+    if (randomTaskFilter && !tasks.some(t => t.id === randomTaskFilter)) randomTaskFilter = '';
+    const taskName = randomTaskFilter ? (RANDOM_TASKS.find(t => t.id === randomTaskFilter)?.name || '随机题型') : '随机题型';
+    const view = el(`
+      <section class="view random-view">
+        <div class="card random-intro">
+          <div class="name">不知学什么？随机来一题</div>
+          <div class="meta">从各学科题型里随机抽一个，每次都不一样。</div>
+        </div>
+        <div class="pick-row" style="margin-top:12px">
+          <button class="pick-btn" id="randomSubjectPick">
+            <span class="pick-label">学科</span><span class="pick-value">${esc(subjectName)}</span><span class="pick-chev">${api.chev || '›'}</span>
+          </button>
+          <button class="pick-btn" id="randomTypePick">
+            <span class="pick-label">题型</span><span class="pick-value">${esc(taskName)}</span><span class="pick-chev">${api.chev || '›'}</span>
+          </button>
+        </div>
+        <div style="margin-top:14px"><button class="btn primary" id="randomStart">随机出一题</button></div>
+        <div class="tiny" style="margin-top:10px;text-align:center">当前可选 ${tasks.filter(t => !randomTaskFilter || t.id === randomTaskFilter).length} 个题型</div>
+        <div class="placeholder-subject" style="margin-top:16px">更多学科题型陆续加入</div>
+      </section>
+    `);
+    view.querySelector('#randomSubjectPick').addEventListener('click', () => {
+      api.openPickSheet('选择学科', subjects.map(s => ({
+        label: s.name,
+        desc: s.id === 'all' ? `共 ${RANDOM_TASKS.length} 个题型` : `${RANDOM_TASKS.filter(t => t.subject === s.id).length} 个题型`,
+        on: randomSubject === s.id,
+        onToggle: () => { randomSubject = s.id; },
+      })), { onClose: () => renderRandomTool() });
+    });
+    view.querySelector('#randomTypePick').addEventListener('click', () => {
+      api.openPickSheet('选择题型', [
+        { label: '随机题型', desc: '从当前学科里随机抽', on: !randomTaskFilter, onToggle: () => { randomTaskFilter = ''; } },
+        ...tasks.map(t => ({
+          label: t.name, desc: `${t.subjectName} · ${t.desc}`, on: randomTaskFilter === t.id,
+          onToggle: () => { randomTaskFilter = t.id; },
+        })),
+      ], { onClose: () => renderRandomTool() });
+    });
+    view.querySelector('#randomStart').addEventListener('click', () => {
+      const t = pickRandomTask();
+      if (t) t.open();
+    });
+    show(view);
+  }
+
   const TOOLS = [
+    { id: 'random', name: '随机题目', desc: '各科随机抽题，每次都不一样', mark: '?', render: renderRandomTool },
     { id: 'graph', name: '函数绘图', desc: '自定义函数，实时绘制图像', mark: 'ƒ', render: renderGraphTool },
     { id: 'sentence', name: '英语造句', desc: '写句子，检查语法并解析', mark: 'Aa', render: renderSentenceTool },
   ];
@@ -664,5 +792,5 @@ export function mountTools(api) {
     show(view);
   }
 
-  return { renderToolsHome, renderGraphTool, renderSentenceTool, compileExpr, items: TOOLS };
+  return { renderToolsHome, renderGraphTool, renderSentenceTool, renderRandomTool, compileExpr, items: TOOLS };
 }
