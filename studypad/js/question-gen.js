@@ -221,7 +221,7 @@ const MATH_TEMPLATES = [
         stem: `若点 (${num(a)}, ${num(b)}) 在反比例函数 y = k/x 的图象上，则 k = ______`,
         answers: [String(k)],
         explain: `解：把点 (${num(a)}, ${num(b)}) 代入 y = k/x，得\nk = x·y = (${num(a)}) × (${num(b)}) = ${num(k)}。`,
-        level: 2, tag: '反比例函数', fig: figHyperbola(k),
+        level: 2, tag: '反比例函数', fig: figHyperbola(k, { point: { x: a, y: b } }),
       });
     },
   },
@@ -247,7 +247,7 @@ const MATH_TEMPLATES = [
         stem: `⊙O 的半径为 ${r}，弦 AB 的长为 ${2 * d}，则圆心 O 到弦 AB 的距离是 ______`,
         answers: [String(h)],
         explain: `解：过 O 作 OC ⊥ AB 于 C，由垂径定理 AC = ½AB = ${d}。\n连接 OA，则 OA = ${r}。\n在 Rt△OAC 中，OC = √(OA² − AC²) = √(${r}² − ${d}²) = ${h}。`,
-        level: 2, tag: '几何', fig: figCircleChord(),
+        level: 2, tag: '几何', fig: figCircleChord({ r, chord: 2 * d }),
       });
     },
   },
@@ -262,7 +262,7 @@ const MATH_TEMPLATES = [
         correct: `${central}°`,
         wrongs,
         explain: `解：同弧所对的圆心角等于圆周角的 2 倍，\n∠AOB = 2∠ACB = 2 × ${n}° = ${central}°。`,
-        level: 2, tag: '几何', fig: figInscribedAngle(),
+        level: 2, tag: '几何', fig: figInscribedAngle({ inscribed: n }),
       });
     },
   },
@@ -274,7 +274,7 @@ const MATH_TEMPLATES = [
         stem: `PA 切 ⊙O 于点 A，PA = ${t}，⊙O 的半径为 ${r}，则 PO = ______`,
         answers: [String(h)],
         explain: `解：切线垂直于过切点的半径，所以 ∠OAP = 90°。\n在 Rt△OAP 中，PO² = PA² + OA² = ${t}² + ${r}² = ${h * h}，\n所以 PO = ${h}。`,
-        level: 3, tag: '几何', fig: figTangent(),
+        level: 3, tag: '几何', fig: figTangent({ leg: t, r }),
       });
     },
   },
@@ -311,7 +311,7 @@ const MATH_TEMPLATES = [
         correct,
         wrongs: labels.filter(x => x !== correct),
         explain: `解：d = ${d}，r = ${r}。\n${d < r ? 'd < r，直线与圆相交，有 2 个公共点。' : d === r ? 'd = r，直线与圆相切，有 1 个公共点。' : 'd > r，直线与圆相离，没有公共点。'}`,
-        level: 3, tag: '几何', fig: figLineCircle(rel),
+        level: 3, tag: '几何', fig: figLineCircle({ relation: rel, r, d }),
       });
     },
   },

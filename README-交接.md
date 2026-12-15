@@ -7,7 +7,7 @@
 
 | 路径 | 作用 |
 |---|---|
-| `studypad/` | 前端源码（改这里）：`index.html`、`css/style.css`、`js/main.js`、`js/store.js`、`js/tools.js`、`js/data-part1..4.js`、`js/data-basic.js`、`js/data-math.js`、`js/figures.js`、`js/question-gen.js`、`js/data-grammar.js`、`server.mjs` |
+| `studypad/` | 前端源码（改这里）：`index.html`、`css/style.css`、`js/main.js`、`js/store.js`、`js/tools.js`、`js/data-part1..4.js`、`js/data-basic.js`、`js/data-math.js`、`js/figures.js`、`js/question-gen.js`、`js/sentence-check.js`、`js/data-grammar.js`、`server.mjs` |
 | `studypad-app/` | Capacitor 6 安卓壳；`www/` 是前端副本，`android/` 是原生工程 |
 | `墨知.apk` | 构建好的安装包（发用户用这个） |
 | `HANDOVER.md` | 详细交接与历次更新记录 |
@@ -44,7 +44,7 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 
 注意：
 - 不执行 `cap copy android` 的话 APK 里仍是旧前端。
-- 包名 `com.studypad.app`，版本 `versionName 1.7 / versionCode 8`（见 `android/app/build.gradle`）。
+- 包名 `com.studypad.app`，版本 `versionName 1.8 / versionCode 9`（见 `android/app/build.gradle`）。
 - 用户要求：没说打包就不要打包。
 
 ## 发版 / 检查更新

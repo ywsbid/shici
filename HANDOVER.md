@@ -390,3 +390,61 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk   # 
 - 版本：`versionName 1.7 / versionCode 8`；`version.json` 已更新为 1.7（含本轮生成器与配图说明），本地 `APP_VERSION` / `build.gradle` / `version.json` 一致。
 - 已同步 `www/` 与安卓 assets，打包到 `~/workspace/墨知.apk`（3.88MB）。
 - 新增文件：`studypad/js/figures.js`、`studypad/js/question-gen.js`。
+
+## 配图数据增强（2026-12-15，v1.8，未打包）
+
+- `figures.js` 升级：
+  - 坐标平面 `plane()` 按 x/y 各自的 nice step 画网格、轴刻度与数字（跳过 0，标 O），不再只有两条裸坐标轴。
+  - `figHyperbola(k,{point})`：标注已知点 (x,y) 与虚线引导；`figPointRotation` 标注 A(x,y)（不标答案 A′ 坐标）；`figCircleChord({r,chord})` 标 OA=r、AB=弦长（不标答案 d）；`figTangent({leg,r})` 标 PA、OA；`figInscribedAngle({inscribed})` 标已知圆周角；`figLineCircle({relation,r,d})` 标 d、r 并画交点；`figRegularPolygon` 画两条半径与中心角弧（不泄露数值）。
+  - 修正 `figInscribedAngle` 的 A/B/C 位置（A、B 在下半圆，C 在顶部）。
+- `question-gen.js` 各模板传入已知数据给配图（反比例求 k 传已知点，垂径/切线/圆周角/直线与圆传已知量）。
+- 题库中由脚本生成的 70 题配图全部用新 figures.js 重新生成（保留原有 17 题专用图），仍为 196 题 / 87 题带图。
+- 版本：本地 `APP_VERSION 1.8 / code 9`、`build.gradle 1.8 / 9`；`version.json` 仍保持 1.7（待打包 v1.8 时更新）。
+- 验证：node 校验生成器与题库结构；headless 渲染 6 张样例配图检查刻度数字/标注清晰、无重叠；生成题与题库配图均正常。
+
+## 草稿纸便利性增强（2026-12-15，并入 v1.8，未打包）
+
+- 草稿纸顶栏下新增可折叠「题目」参考区（`details#draftRef`）：显示题干（prettyMath）与配图（有 fig 时），可展开/收起；刷题页与试卷页打开草稿纸时传入 `stem`/`fig`。
+- 手写工具条新增「↶ 撤销」（`#draftUndo`，按笔迹栈出栈重绘，无笔迹时禁用）；画笔/橡皮/清空不变。
+- 桌面键盘：Esc 关闭草稿纸、Ctrl/Cmd+Z 撤销；关闭时移除监听。
+- 修复：草稿纸打开时刷题页 `onKey` 不再响应 A-D/Enter（之前会误答后面的题）；应用题草稿纸现在也会载入已保存的手写笔迹（之前 `getText` 会跳过 loadDrafts）；画布未初始化时指针事件不再报错。
+- 验证：headless 测开草稿→参考区题目+图→手写 2 笔→撤销→按键不误答→Esc 关闭→重开恢复笔迹与撤销状态→折叠参考区→关闭后正常答题，无报错；截图确认排版。
+
+## 错题本「已掌握」修复（2026-12-15，并入 v1.8，未打包）
+
+- 修复崩溃：`renderWrongBook` 在 `wrongBookFilter === 'en'`（只看英语）时数学列表 `#wbMathList` 不存在，但 `mathQs.length > 0` 仍执行 `list.after(tip)` 抛 TypeError，导致切换筛选/点「已掌握」后页面不刷新。改为判空。
+- 「已掌握」列表跟随筛选：`wrongBookFilter` 只看英语/数学时只显示对应科目；`mathWrongChapter` 章节筛选同时作用于数学已掌握列表；空状态给出“当前筛选下没有已掌握的错题”。
+- 章节筛选不再在最后一道待攻克错题被归档后自动重置：章节列表取待攻克 ∪ 已掌握的章节并集，选项描述改为「待攻克 X 题 · 已掌握 Y 题」。
+- 验证：headless 测只看英语→已掌握操作/移回待攻克、只看数学→第 25 章→标记已掌握→章节筛选保留且已掌握只显示第 25 章，无报错。
+
+## 又一批 bug 修复（2026-12-15，并入 v1.8，未打包）
+
+- 错题本顶部统计（待攻克/已掌握）改为跟随当前科目/章节筛选，避免“只看英语却显示总数”的错觉。
+- 背词/默写设置：选择「全部单元（九年级上册）」开始后返回设置，之前会退回 Unit 1；现在 `renderStudySetup/renderDictateSetup` 识别 `grade` 来源并在返回时保留。
+- 错题本「试卷式复盘」若已有未完成试卷，会先确认是否放弃，避免静默覆盖存档（与试卷页新建试卷一致）。
+- 验证：headless 测错题本各筛选下统计/列表一致、背词与默写选择全部单元→开始→返回保持全部单元、字号 1.3 下草稿纸手写正常，无报错。
+
+## 软件介绍页「关于墨知」（2026-12-15，并入 v1.8，未打包）
+
+- 设置 → 关于新增 `#aboutRow`「软件介绍」，指向 `renderAbout(settingsBack)`（返回沿用设置页的 backTo 链）。
+- 页面内容：品牌头图卡（墨知 MoZhi / 口号 / 无登录无广告数据存本机标签 / 版本号）、这是什么、内容规模（动态取 777 词 / 9 单元 / 196 题 / 56 语法题）、功能一览（英/数/试卷/工具/报告/设置）、内部系统（科目与题库 / 通用题目生成器 / 学习与判分 / 数据与备份 / 界面系统 / 更新检查）、使用小提示、页脚。
+- 动态数据：`getGenerators('math')` 模板数 14、题库带图数 87 等均从当前数据计算。
+- 验证：设置→软件介绍打开正常，统计/系统说明数字动态正确，无横向溢出、无报错；首页→设置→软件介绍→返回设置→返回首页链路正常；截图检查排版。
+
+## 英语造句分析引擎重构（2026-12-15，并入 v1.8，未打包）
+
+- 新增 `studypad/js/sentence-check.js`：独立本地规则引擎，`analyzeSentence(sentence, word, words)` / `autoFixSentence(...)` / `posTip` / `patternFor`；tools.js 改为调用模块，删除内联分析代码。
+- 规则按权重排序：语法/语义优先，格式最后；问题带类别（语法/语义/结构/搭配/格式）与权重；分数 100 起扣权重。
+  - 新增：反身代词作主语（herself is ... → 主语用 she）；people/children 等复数名词与 is/was 单复数不一致；复数主语 + 单数 be（People is → are）；单数主语 + 复数表语（She is students）；句首宾格代词作主语（Me/Him/Her...）；介词后主格用宾格（with she → with her）；be 动词多余（I am agree → I agree）；There have；a/an + 复数名词；by foot / discuss about。
+  - 格式类（少写大写、句末标点、中文标点、空格、重复词）降权为 warn；3 词句子从“错误：句子太短”调整为“内容偏短”提示。
+- 参考修改增强：反身代词改主格、people 单复数、主格/宾格、并列主语 Me and my friend → My friend and I、There have → There is/are、a people → a person、She is students → She is a student、I am agree → I agree 等；「herself is people」→「She is a person.」。
+- 造句 UI：问题标题前显示类别标签（`.sc-cat`），参考修改提示改为“句意仍需自己确认”。
+- 目标词为反身代词时，`posTip` 给出专门用法提示与参考句。
+- 验证：node 用例覆盖 15+ 句（含原截图 herself is people、People is friendly、Me and my friend、I am agree、There have 等），headless 实测造句页得分 34、问题按语法→格式排序、参考修改 She is a person.，无报错。
+- 说明：本地规则已覆盖常见中学语法错误；更开放的语义判断仍需联网 AI（需 API/服务端支持，本次未接入）。
+
+## v1.8 打包与推送（2026-12-15）
+
+- 版本：`versionName 1.8 / versionCode 9`；`version.json` 更新为 1.8（说明覆盖配图、草稿纸、错题本、软件介绍、造句引擎等）。
+- 已同步 `www/` 与安卓 assets，打包到 `~/workspace/墨知.apk`（3.90MB）。
+- 新增文件：`studypad/js/sentence-check.js`。

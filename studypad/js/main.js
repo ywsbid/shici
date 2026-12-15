@@ -1,7 +1,7 @@
 import { units } from './data-part4.js';
 import { mathUnits, mathQuiz } from './data-math.js';
 import { grammarTopics } from './data-grammar.js';
-import { generateMathQuestions } from './question-gen.js';
+import { generateMathQuestions, getGenerators } from './question-gen.js';
 import { mountTools } from './tools.js';
 import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, DAILY_GOAL, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft } from './store.js';
 
@@ -88,8 +88,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '1.7';
-const APP_VERSION_CODE = 8;
+const APP_VERSION_NAME = '1.8';
+const APP_VERSION_CODE = 9;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -97,6 +97,21 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v1.8', date: '2026-12-15', title: '配图数据增强', items: [
+      '坐标图增加坐标轴刻度数字与网格，抛物线/反比例/旋转坐标更直观',
+      '反比例图标注已知点坐标，旋转图标注点 A 坐标，垂径/切线/圆周角图标注已知数据',
+      '题库 87 题配图同步更新，图形改为程序生成、样式统一',
+      '草稿纸可折叠显示题目与配图，新增手写撤销、Esc 关闭，修复草稿时答题快捷键误触',
+      '修复错题本「只看英语/只看数学」时渲染报错导致已掌握操作不刷新',
+      '错题本已掌握列表跟随科目/章节筛选，章节筛选选项显示待攻克/已掌握数量，顶部统计跟随筛选',
+      '修复背词/默写选择「全部单元」后返回设置被重置为 Unit 1',
+      '错题本试卷式复盘会先确认是否放弃未完成的试卷',
+      '设置 → 关于新增「软件介绍」页：功能介绍、内容规模、内部系统与数据存储说明',
+      '英语造句分析重构为独立引擎：语法/语义问题优先（反身代词作主语、people 单复数、主格宾格、There have 等），问题带类别标签',
+      '造句参考修改更准确：herself is people → She is a person.',
+    ],
+  },
   {
     version: 'v1.7', date: '2026-12-15', title: '题目生成器与配图', items: [
       '新增通用题目生成器：按学科注册模板，内置 14 个数学模板，自动生成选择/填空题与解析',
@@ -890,24 +905,28 @@ function renderWrongBook(backTo = backToTab) {
   const allMath = mathAllQuestions();
   const enWords = allEn.filter(w => app.wrong.has(w.id));
   const mathQsAll = allMath.filter(q => app.wrong.has(q.id));
-  if (mathWrongChapter && !mathQsAll.some(q => q.chapter === mathWrongChapter)) mathWrongChapter = 0;
+  const enDoneAll = allEn.filter(w => app.wrongDone.has(w.id));
+  const mathDoneAll = allMath.filter(q => app.wrongDone.has(q.id));
+  const mathChapterList = [...new Set([...mathQsAll, ...mathDoneAll].map(q => q.chapter))].sort((a, b) => a - b);
+  if (mathWrongChapter && !mathChapterList.includes(mathWrongChapter)) mathWrongChapter = 0;
   const mathQs = mathQsAll.filter(q => !mathWrongChapter || q.chapter === mathWrongChapter);
-  const enDone = allEn.filter(w => app.wrongDone.has(w.id));
-  const mathDone = allMath.filter(q => app.wrongDone.has(q.id));
-  const pending = enWords.length + mathQsAll.length;
-  const doneCount = enDone.length + mathDone.length;
+  const enDone = wrongBookFilter === 'math' ? [] : enDoneAll;
+  const mathDone = wrongBookFilter === 'en' ? [] : mathDoneAll.filter(q => !mathWrongChapter || q.chapter === mathWrongChapter);
+  const doneCount = enDoneAll.length + mathDoneAll.length;
+  const doneShown = enDone.length + mathDone.length;
+  const pendingShown = (wrongBookFilter === 'math' ? 0 : enWords.length) + (wrongBookFilter === 'en' ? 0 : mathQs.length);
 
   const view = el(`
     <section class="view wrong-book-view">
       <div class="wrong-summary">
-        <span>待攻克 <b>${pending}</b></span>
-        <span>已掌握 <b>${doneCount}</b></span>
+        <span>待攻克 <b>${pendingShown}</b></span>
+        <span>已掌握 <b>${doneShown}</b></span>
       </div>
       <div class="pick-row" style="margin-top:8px">
         <button class="pick-btn" id="wbPickFilter">
           <span class="pick-label">筛选</span><span class="pick-value">${wrongBookFilter === 'all' ? '全部' : wrongBookFilter === 'en' ? '只看英语' : '只看数学'}</span><span class="pick-chev">${ICON.chev}</span>
         </button>
-        ${wrongBookFilter !== 'en' && mathQsAll.length ? `
+        ${wrongBookFilter !== 'en' && mathChapterList.length ? `
         <button class="pick-btn" id="wbMathChapterPick">
           <span class="pick-label">章节</span><span class="pick-value">${mathWrongChapter ? `第 ${mathWrongChapter} 章` : '全部'}</span><span class="pick-chev">${ICON.chev}</span>
         </button>` : ''}
@@ -949,11 +968,11 @@ function renderWrongBook(backTo = backToTab) {
           <button class="btn ghost" id="wbMathStart">直接重练</button>
           <button class="btn primary" id="wbMathPaper">试卷式复盘（${mathQs.length} 题）</button>
         </div>
-      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有待攻克的数学错题</div></div></div></div>`}
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">${mathWrongChapter ? `第 ${mathWrongChapter} 章没有待攻克的数学错题` : '还没有待攻克的数学错题'}</div></div></div></div>`}
       ` : ''}
 
-      <div class="section-label"><h2>已掌握</h2><span class="tiny">${doneCount} 项</span></div>
-      ${doneCount ? `
+      <div class="section-label"><h2>已掌握</h2><span class="tiny">${doneShown} 项</span></div>
+      ${doneShown ? `
         <div class="card" id="wbDoneList">
           ${enDone.map(w => `
             <div class="word-row wrong-word-row">
@@ -966,27 +985,30 @@ function renderWrongBook(backTo = backToTab) {
               <button class="wrong-restore-btn" data-id="${q.id}">移回</button>
             </div>`).join('')}
         </div>
-      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有标记为已掌握的错题</div></div></div></div>`}
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">${doneCount ? '当前筛选下没有已掌握的错题' : '还没有标记为已掌握的错题'}</div></div></div></div>`}
     </section>
   `);
 
   view.querySelector('#wbPickFilter').addEventListener('click', () => {
     openPickSheet('筛选错题本', [
       { label: '全部', desc: '英语和数学一起看', on: wrongBookFilter === 'all', onToggle: () => { wrongBookFilter = 'all'; } },
-      { label: '只看英语', desc: `英语 ${enWords.length} 词 · 已掌握 ${enDone.length}`, on: wrongBookFilter === 'en', onToggle: () => { wrongBookFilter = 'en'; } },
-      { label: '只看数学', desc: `数学 ${mathQsAll.length} 题 · 已掌握 ${mathDone.length}`, on: wrongBookFilter === 'math', onToggle: () => { wrongBookFilter = 'math'; } },
+      { label: '只看英语', desc: `英语 ${enWords.length} 词 · 已掌握 ${enDoneAll.length}`, on: wrongBookFilter === 'en', onToggle: () => { wrongBookFilter = 'en'; } },
+      { label: '只看数学', desc: `数学 ${mathQsAll.length} 题 · 已掌握 ${mathDoneAll.length}`, on: wrongBookFilter === 'math', onToggle: () => { wrongBookFilter = 'math'; } },
     ], { onClose: () => renderWrongBook(backTo) });
   });
   view.querySelector('#wbMathChapterPick')?.addEventListener('click', () => {
-    const chapters = [...new Set(mathQsAll.map(q => q.chapter))].sort((a, b) => a - b);
     openPickSheet('按章节筛选', [
-      { label: '全部章节', desc: `共 ${mathQsAll.length} 题待攻克`, on: mathWrongChapter === 0, onToggle: () => { mathWrongChapter = 0; } },
-      ...chapters.map(ch => ({
-        label: `第 ${ch} 章 ${mathQuiz.find(c => c.chapter === ch)?.title || ''}`,
-        desc: `${mathQsAll.filter(q => q.chapter === ch).length} 题待攻克`,
-        on: mathWrongChapter === ch,
-        onToggle: () => { mathWrongChapter = ch; },
-      })),
+      { label: '全部章节', desc: `待攻克 ${mathQsAll.length} 题 · 已掌握 ${mathDoneAll.length} 题`, on: mathWrongChapter === 0, onToggle: () => { mathWrongChapter = 0; } },
+      ...mathChapterList.map(ch => {
+        const pd = mathQsAll.filter(q => q.chapter === ch).length;
+        const dn = mathDoneAll.filter(q => q.chapter === ch).length;
+        return {
+          label: `第 ${ch} 章 ${mathQuiz.find(c => c.chapter === ch)?.title || ''}`,
+          desc: `待攻克 ${pd} 题 · 已掌握 ${dn} 题`,
+          on: mathWrongChapter === ch,
+          onToggle: () => { mathWrongChapter = ch; },
+        };
+      }),
     ], { onClose: () => renderWrongBook(backTo) });
   });
   view.querySelector('#wbEnStart')?.addEventListener('click', () => {
@@ -995,8 +1017,10 @@ function renderWrongBook(backTo = backToTab) {
   });
   if (mathQs.length) {
     const list = view.querySelector('#wbMathList');
-    const tip = el(`<div class="wrong-tip">答对后自动移出；也可点右侧「已掌握」手动归档。</div>`);
-    list.after(tip);
+    if (list) {
+      const tip = el(`<div class="wrong-tip">答对后自动移出；也可点右侧「已掌握」手动归档。</div>`);
+      list.after(tip);
+    }
   }
   view.querySelectorAll('.wrong-review-btn').forEach(b => {
     b.addEventListener('click', e => {
@@ -1022,6 +1046,10 @@ function renderWrongBook(backTo = backToTab) {
   });
   view.querySelector('#wbMathPaper')?.addEventListener('click', () => {
     curSubjectId = 'math';
+    if (loadPaperDraft()) {
+      if (!window.confirm('开始错题复盘将放弃未完成的试卷，确定继续？')) return;
+      clearPaperDraft();
+    }
     startPaper({
       subject: 'math', label: `错题复盘 · ${mathQs.length} 题`, list: mathQs, dirs: [],
       answers: mathQs.map(() => ''), works: mathQs.map(() => ''), index: 0, startedAt: Date.now(), config: null,
@@ -1659,6 +1687,8 @@ function renderMathQuestion() {
   const autoGrow = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 480) + 'px'; };
   const openDraft = () => openDraftPad(item, {
     title: isWord ? '应用题 · 解答区' : '草稿纸',
+    stem: item.stem,
+    fig: item.fig,
     startTab: isWord ? 'text' : 'draw',
     hint: isWord ? '写解题过程；最终答案填在页面「答：」里' : '画图、列式都可以，草稿不判分',
     getText: isWord ? () => (q.work || '') : null,
@@ -1750,6 +1780,7 @@ function renderMathQuestion() {
   view.querySelector('#quizNext')?.addEventListener('click', advanceMath);
   // 键盘：选择题按 A/B/C/D 直接选；答完按回车进下一题
   const onKey = (e) => {
+    if (document.querySelector('.draft-overlay')) return; // 草稿纸打开时不误触答题
     if (e.defaultPrevented) return; // 输入框自己的回车已处理
     if (e.target instanceof Element && e.target.closest('input, textarea')) return;
     if (e.key === 'Enter') {
@@ -2140,7 +2171,7 @@ function renderStudySetup(initialSource, backTo = renderSubject, initialUnit) {
   setTop(subject().id === 'math' ? '学知识点' : '背单词', '选择范围', backTo);
 
   const src = typeof initialSource === 'string' ? initialSource : null;
-  const state = { source: src === 'fav' || src === 'wrong' ? src : 'unit', unit: null, only: 'unmastered' };
+  const state = { source: src === 'fav' || src === 'wrong' || src === 'grade' ? src : 'unit', unit: null, only: 'unmastered' };
   if (state.source === 'unit') state.unit = initialUnit || 1;
 
   const view = el(`
@@ -2239,7 +2270,7 @@ function renderStudySetup(initialSource, backTo = renderSubject, initialUnit) {
     const name = state.source === 'fav' ? '收藏夹'
       : state.source === 'wrong' ? '错题本'
       : state.source === 'unit' ? unitName(state.unit) : '全部单元';
-    startStudy(words, name, () => renderStudySetup(state.source === 'grade' ? null : state.source, backTo, state.source === 'unit' ? state.unit : null), groupSize);
+    startStudy(words, name, () => renderStudySetup(state.source, backTo, state.source === 'unit' ? state.unit : null), groupSize);
   });
 
   paint();
@@ -2709,7 +2740,7 @@ function renderDictateSetup(initialSource, backTo = renderSubject, initialUnit) 
 
   const src = typeof initialSource === 'string' ? initialSource : null;
   const isMath = subject().id === 'math';
-  const state = { source: src === 'fav' || src === 'wrong' ? src : 'unit', unit: null, mode: isMath ? 'en' : (app.settings.dictateMode || 'mix'), size: app.settings.dictateBatch ?? 10 };
+  const state = { source: src === 'fav' || src === 'wrong' || src === 'grade' ? src : 'unit', unit: null, mode: isMath ? 'en' : (app.settings.dictateMode || 'mix'), size: app.settings.dictateBatch ?? 10 };
   if (state.source === 'unit') state.unit = initialUnit || 1;
 
   const view = el(`
@@ -2807,7 +2838,7 @@ function renderDictateSetup(initialSource, backTo = renderSubject, initialUnit) 
       : buildDictationPool(words, state.size);
     const size = state.size === 0 ? 0 : state.size;
     const dirs = assignDirs(list, state.mode);
-    startDictationBatch(list, words, name, state.mode, () => renderDictateSetup(state.source === 'grade' ? null : state.source, backTo, state.source === 'unit' ? state.unit : null), size, state.size === 0, dirs);
+    startDictationBatch(list, words, name, state.mode, () => renderDictateSetup(state.source, backTo, state.source === 'unit' ? state.unit : null), size, state.size === 0, dirs);
   });
 
   paint();
@@ -3604,6 +3635,8 @@ function renderPaperQuestion() {
     const isWord = it.tag === '应用题';
     openDraftPad(it, {
       title: isWord ? '应用题 · 解答区' : `第 ${i + 1} 题 · 草稿纸`,
+      stem: it.stem || it.en || it.cn,
+      fig: it.fig,
       startTab: isWord ? 'text' : 'draw',
       hint: isWord ? '写解题过程；最终答案填在试卷的「答：」里' : '画图、列式都可以，草稿不判分',
       getText: isWord ? () => (p.works[i] || '') : null,
@@ -3801,7 +3834,7 @@ function openDraftPad(item, opts = {}) {
   document.querySelector('.draft-overlay')?.remove();
   const draftId = opts.id || item.id;
   // 草稿与题目的 q.work 分开：草稿存 { strokes, text }，按题 id 存 localStorage
-  const savedDraft = opts.getText ? null : loadDrafts()[draftId];
+  const savedDraft = loadDrafts()[draftId];
   const st = savedDraft && typeof savedDraft === 'object'
     ? { strokes: Array.isArray(savedDraft.strokes) ? savedDraft.strokes : [], text: savedDraft.text || '' }
     : { strokes: [], text: '' };
@@ -3815,6 +3848,15 @@ function openDraftPad(item, opts = {}) {
     if (item) item.__draft = st;
     saveDraft(draftId, { strokes: st.strokes, text: st.text });
   };
+  const stem = opts.stem || (item && item.stem) || '';
+  const refHtml = stem ? `
+      <details class="draft-ref" id="draftRef" open>
+        <summary>题目 <span class="draft-ref-tip">点击展开 / 收起</span></summary>
+        <div class="draft-ref-body">
+          <div class="draft-ref-stem">${esc(prettyMath(stem))}</div>
+          ${opts.fig ? `<div class="draft-ref-fig">${opts.fig}</div>` : ''}
+        </div>
+      </details>` : '';
   const overlay = el(`
     <div class="draft-overlay">
       <div class="draft-head">
@@ -3825,6 +3867,7 @@ function openDraftPad(item, opts = {}) {
           <button data-tab="text">文字</button>
         </div>
       </div>
+      ${refHtml}
       <div class="draft-body">
         <canvas class="draft-canvas" id="draftCanvas"></canvas>
         <textarea class="draft-text" id="draftText" hidden placeholder="在这里写过程、草稿……"></textarea>
@@ -3832,6 +3875,7 @@ function openDraftPad(item, opts = {}) {
       <div class="draft-foot" id="draftFootDraw">
         <button class="draft-tool on" data-tool="pen">✎ 画笔</button>
         <button class="draft-tool" data-tool="eraser">橡皮</button>
+        <button class="draft-tool" id="draftUndo" disabled>↶ 撤销</button>
         <button class="draft-tool" id="draftClear">清空</button>
         <span class="draft-hint">${esc(opts.hint || '画图、列式都可以，草稿不判分')}</span>
       </div>
@@ -3863,7 +3907,7 @@ function openDraftPad(item, opts = {}) {
   }
 
   function drawStroke(s) {
-    if (!s.pts.length) return;
+    if (!s.pts.length || !rect) return;
     ctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
     ctx.strokeStyle = PEN_COLOR;
     ctx.fillStyle = PEN_COLOR;
@@ -3895,13 +3939,14 @@ function openDraftPad(item, opts = {}) {
   };
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (!rect) fitCanvas();
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     cur = { erase: tool === 'eraser', w: tool === 'eraser' ? 18 : 2.6, pts: [getPt(e)] };
     st.strokes.push(cur);
     drawStroke(cur);
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!cur) return;
+    if (!cur || !rect) return;
     e.preventDefault();
     const pt = getPt(e);
     const last = cur.pts[cur.pts.length - 1];
@@ -3915,7 +3960,11 @@ function openDraftPad(item, opts = {}) {
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
   });
-  const endStroke = () => { if (cur) { cur = null; persist(); } };
+  const updateUndo = () => {
+    const btn = overlay.querySelector('#draftUndo');
+    if (btn) btn.disabled = !st.strokes.length;
+  };
+  const endStroke = () => { if (cur) { cur = null; persist(); updateUndo(); } };
   canvas.addEventListener('pointerup', endStroke);
   canvas.addEventListener('pointercancel', endStroke);
   canvas.addEventListener('pointerleave', endStroke);
@@ -3926,13 +3975,22 @@ function openDraftPad(item, opts = {}) {
       overlay.querySelectorAll('.draft-tool[data-tool]').forEach(x => x.classList.toggle('on', x === b));
     });
   });
+  overlay.querySelector('#draftUndo').addEventListener('click', () => {
+    if (!st.strokes.length) return;
+    st.strokes.pop();
+    persist();
+    redraw();
+    updateUndo();
+  });
   overlay.querySelector('#draftClear').addEventListener('click', () => {
     if (!st.strokes.length) return;
     if (!window.confirm('清空手写草稿？')) return;
     st.strokes = [];
     persist();
     redraw();
+    updateUndo();
   });
+  updateUndo();
 
   textarea.value = opts.getText ? (opts.getText() || '') : (st.text || '');
   textarea.addEventListener('input', () => {
@@ -3964,11 +4022,21 @@ function openDraftPad(item, opts = {}) {
 
   const onResize = () => { if (activeTab === 'draw') fitCanvas(); };
   window.addEventListener('resize', onResize);
-  overlay.querySelector('#draftClose').addEventListener('click', () => {
+  const closeDraft = () => {
     persist();
     overlay.remove();
     window.removeEventListener('resize', onResize);
-  });
+    document.removeEventListener('keydown', onDraftKey);
+  };
+  const onDraftKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeDraft(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && activeTab === 'draw') {
+      e.preventDefault();
+      overlay.querySelector('#draftUndo')?.click();
+    }
+  };
+  document.addEventListener('keydown', onDraftKey);
+  overlay.querySelector('#draftClose').addEventListener('click', closeDraft);
   requestAnimationFrame(() => setTab(activeTab));
 }
 
@@ -4112,6 +4180,92 @@ function renderUpdatePage(settingsBack = renderMe) {
   check();
 }
 
+// ---------- 软件介绍 ----------
+function renderAbout(settingsBack = renderMe) {
+  resetCleanups();
+  setTop('关于墨知', '', () => renderSettings(settingsBack));
+  const cur = currentAppVersion();
+  const enWords = SUBJECTS.en.units.flatMap(u => u.words);
+  const mathQs = mathAllQuestions();
+  const grammarQs = grammarTopics.reduce((a, t) => a + t.quiz.length, 0);
+  const genCount = getGenerators('math').length;
+  const figCount = mathQs.filter(q => q.fig).length;
+  const view = el(`
+    <section class="view about-view">
+      <div class="about-hero">
+        <div class="about-mark">${ICON.book}</div>
+        <div class="about-title">墨知 <small>MoZhi</small></div>
+        <div class="about-slogan">把学习，收进口袋。</div>
+        <div class="about-tags"><span>无需登录</span><span>无广告</span><span>数据仅存本机</span></div>
+        <div class="about-ver">版本 v${esc(cur.name)}</div>
+      </div>
+
+      <div class="section-label"><h2>这是什么</h2></div>
+      <div class="card about-text">
+        <p>墨知是一款为本机使用设计的学习工具，覆盖九年级上册英语与数学：背单词、逐题默写、数学刷题、自动出题、真试卷模式、错题本、学习报告和一小组实用工具。所有记录只保存在你的设备上，不上传服务器，离线也能继续使用。</p>
+      </div>
+
+      <div class="section-label"><h2>内容规模</h2><span class="tiny">随版本更新</span></div>
+      <div class="about-stats">
+        <div><b>${enWords.length}</b><span>英语单词</span></div>
+        <div><b>${SUBJECTS.en.units.length}</b><span>英语单元</span></div>
+        <div><b>${mathQs.length}</b><span>数学题</span></div>
+        <div><b>${grammarQs}</b><span>语法题</span></div>
+      </div>
+
+      <div class="section-label"><h2>功能一览</h2></div>
+      <div class="card about-features">
+        <div class="about-feat"><b>英语</b><span>背单词、逐题默写、收藏夹、错题本、${grammarTopics.length} 个语法点 / ${grammarQs} 题</span></div>
+        <div class="about-feat"><b>数学</b><span>章节刷题、难度与题型筛选、随机出题、草稿纸、错题复盘</span></div>
+        <div class="about-feat"><b>试卷</b><span>数学卷 / 英语卷，真试卷排版、计时、答题卡、历史回看、未完成自动保存</span></div>
+        <div class="about-feat"><b>工具</b><span>随机题目、函数绘图、英语造句（本地规则检查与参考修改）</span></div>
+        <div class="about-feat"><b>报告</b><span>今日目标、近 7 天明细、单元 / 章节掌握进度</span></div>
+        <div class="about-feat"><b>设置</b><span>提醒、口音、每日目标、字体缩放、主题色、背景、导出导入、更新检查</span></div>
+      </div>
+
+      <div class="section-label"><h2>内部系统</h2><span class="tiny">它是怎么运转的</span></div>
+      <div class="card about-systems">
+        <div class="about-sys">
+          <div class="name">科目与题库</div>
+          <div class="meta">英语 ${SUBJECTS.en.units.length} 个单元 ${enWords.length} 词（8 个课本单元 + 基础词汇）；数学 ${mathQuiz.length} 章 ${mathQs.length} 题，其中 ${figCount} 题带程序生成的 SVG 配图。</div>
+        </div>
+        <div class="about-sys">
+          <div class="name">通用题目生成器</div>
+          <div class="meta">按学科注册模板，内置 ${genCount} 个数学模板；现场生成选择题 / 填空题与解析，函数图、圆、旋转坐标等配图由配图模块自动绘制。生成题只计入今日数学，不写入错题和进度。</div>
+        </div>
+        <div class="about-sys">
+          <div class="name">学习与判分</div>
+          <div class="meta">背词分未学 → 学习中 → 熟悉 → 已掌握四阶段；默写支持中→英 / 英→中 / 混合；数学填空宽容判分（分数、百分数、正负号、多种写法）；错题可自动移出或手动归档。</div>
+        </div>
+        <div class="about-sys">
+          <div class="name">数据与备份</div>
+          <div class="meta">全部记录保存在本机 localStorage，不上传服务器；设置里可导出 / 导入 JSON 备份（背景图不进入备份）；覆盖安装 APK 不会丢学习记录。</div>
+        </div>
+        <div class="about-sys">
+          <div class="name">界面系统</div>
+          <div class="meta">多选项统一为「按钮 → 底部选择层」；支持四档字体缩放、四种主题色、自定义背景；悬浮底部导航、卡片软阴影与过渡动效。</div>
+        </div>
+        <div class="about-sys">
+          <div class="name">更新检查</div>
+          <div class="meta">设置 → 检查更新会读取仓库 main 分支的 version.json，与当前安装包版本比较；有新版本时打开下载链接，覆盖安装即可。</div>
+        </div>
+      </div>
+
+      <div class="section-label"><h2>使用小提示</h2></div>
+      <div class="card about-tips">
+        <ul>
+          <li>刷题时点右上角「草稿纸」，可以边看题目边手写或打字，写错可撤销。</li>
+          <li>首页的「继续上次」「继续未完成的试卷」可以接着上次进度。</li>
+          <li>错题本里的题答对会自动移出，也可以手动标记「已掌握」。</li>
+          <li>返回键会回到进入之前的页面；草稿纸可按 Esc 关闭。</li>
+        </ul>
+      </div>
+      <div class="tiny about-foot">墨知 MoZhi · 本地学习工具 · 仅供个人学习使用</div>
+    </section>
+  `);
+  show(view);
+}
+
 // ---------- 更多 ----------
 function renderChangelog(backTo = renderMe) {
   resetCleanups();
@@ -4226,6 +4380,10 @@ function renderSettings(backTo = renderMe) {
           <div class="grow"><div class="name">当前版本</div><div class="meta">墨知 MoZhi</div></div>
           <span class="row-value" id="appVer">v${esc(curVer.name)}</span>
         </div>
+        <button class="row" id="aboutRow">
+          <div class="grow"><div class="name">软件介绍</div><div class="meta">了解墨知的功能、内部系统与数据存储</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
         <button class="row" id="updateRow">
           <div class="grow"><div class="name">检查更新</div><div class="meta">联网获取最新版本信息</div></div>
           <div class="chev">${ICON.chev}</div>
@@ -4311,6 +4469,7 @@ function renderSettings(backTo = renderMe) {
     ].map(o => ({ label: o.label, desc: o.desc, on: cur === o.val, onToggle: () => { app.settings = saveSettings({ theme: o.val }); applyAppearance(); } })), { onClose: () => renderSettings(backTo) });
   });
   view.querySelector('#bgRow').addEventListener('click', () => renderBackgroundPicker(backTo));
+  view.querySelector('#aboutRow').addEventListener('click', () => renderAbout(backTo));
   view.querySelector('#updateRow').addEventListener('click', () => renderUpdatePage(backTo));
   view.querySelector('#logRow').addEventListener('click', () => renderChangelog(() => renderSettings(backTo)));
   view.querySelector('#exportBtn').addEventListener('click', () => renderExport(backTo));
