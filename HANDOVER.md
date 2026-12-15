@@ -309,3 +309,10 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk   # 
 - 背词卡 `.word-card` 改为居中渐变质感卡片（最小高度、圆角 24、柔光装饰、揭示上浮动画）。
 - 兼容主题色（全部用 `--accent/--accent-soft` 派生）和自定义背景（`html.has-bg` 半透明覆盖保持）。
 - 验证：headless 截图检查首页/学习/背词/背词隐藏态/答题/我的/设置/弹层/蓝色主题；无横向溢出、无控制台报错。
+
+## 打包与推送记录（2026-12-15）
+
+- v1.5 已打包：`~/workspace/墨知.apk`（3.82MB，versionName 1.5 / versionCode 6）。
+- 已推送 GitHub `main`：commit `6f8458e`（检查更新、试卷续做、逻辑修复、视觉升级、version.json、新 墨知.apk）。
+- 旧 `拾词.apk` 已从仓库删除（本地文件仍在，已被 .gitignore 忽略）。
+- 直连 github.com 仍超时，本次用 GitHub API（blobs → trees(base_tree) → commits → PATCH ref）推送；本地 main 与 origin/main 已对齐。
