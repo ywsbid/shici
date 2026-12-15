@@ -10,3 +10,6 @@ studypad-app/android/.gradle/
 studypad-app/android/app/src/main/assets/public/
 studypad-app/www/
 studypad-app/.git/
+
+# 旧安装包（已改名 墨知.apk）
+拾词.apk

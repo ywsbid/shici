@@ -1,11 +1,11 @@
-# 拾词（Study Pad）· 交接文档
+# 墨知（MoZhi）· 交接文档
 
 > 新对话开始先读这个文件，再动手。最后更新：2026-12-15 01:20（待打包含未同步的体验修复详见末尾）。
 
 ## 一句话
 
-`~/workspace` 里是一个学习 App「拾词」：**英语**（人教版 2024 九年级上册单词）+ **数学**（同册题库）两个科目。
-纯静态前端 + Capacitor 6 安卓壳，最新 APK 在 `~/workspace/拾词.apk`。
+`~/workspace` 里是一个学习 App「墨知」：**英语**（人教版 2024 九年级上册单词）+ **数学**（同册题库）两个科目。
+纯静态前端 + Capacitor 6 安卓壳，最新 APK 在 `~/workspace/墨知.apk`。
 
 ## 目录结构
 
@@ -13,7 +13,7 @@
 |---|---|
 | `~/workspace/studypad/` | **前端源码（改这里）**：`index.html`、`css/style.css`、`js/main.js`（~2280 行）、`js/store.js`、`js/data-part1..4.js`（英语词库）、`js/data-math.js`（数学题库）、`server.mjs` |
 | `~/workspace/studypad-app/` | Capacitor 6 安卓壳（`www/` 是前端副本，`android/` 是原生工程） |
-| `~/workspace/拾词.apk` | 最新构建好的安装包（发用户用这个） |
+| `~/workspace/墨知.apk` | 最新构建好的安装包（发用户用这个） |
 | `~/workspace/shici-site/` | 之前做给 GitHub Pages / 网盘分享用的下载页 + `shici.apk`（未真正使用） |
 | `~/workspace/HANDOVER.md` | 本文件 |
 
@@ -77,9 +77,9 @@
    cd ~/workspace/studypad-app
    export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 ANDROID_HOME=/root/android/sdk
    ./android/gradlew -p android assembleDebug -x lint --console=plain     # ~30s
-   cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/拾词.apk
+   cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
    ```
-   之后用 `sendFile` 把 `~/workspace/拾词.apk` 发给用户。
+   之后用 `sendFile` 把 `~/workspace/墨知.apk` 发给用户。
 3. 打包前可 `md5sum android/app/src/main/assets/public/js/main.js ~/workspace/studypad/js/main.js` 核对。
 4. **用户要求：不要每次小改动都打包**——攒一批、或用户说打包时再打。
 5. 环境已就绪：compileSdk/targetSdk 35、`buildToolsVersion "35.0.0"`（`android/variables.gradle`、`android/app/build.gradle`、`android/build.gradle` 改过）；`node_modules` 已用 `npx pnpm@9 install` 装好；Gradle 依赖已缓存。
@@ -185,6 +185,12 @@
 - 数学搜索修复：模块变量 `mathSearchQuery` 保存输入，`renderMathSubject` 初次渲染回填并重新触发搜索，从题目返回后搜索结果不丢。
 - 跳过按钮：数学刷题 `#quizJump`（不记成绩直接下一题）；英语背词卡 `#studyJump`（不记成绩下一词）；默写 `#jump`（不记成绩下一题）；语法练题 `#grammarJump`。
 - 样式：`.row-value`（设置右侧当前值）、`.sentence-fix/.sf-text/.sf-hint`（上一轮造句参考修改）。
+
+## 改名与新设置（已打包 墨知.apk）
+
+- 全站改名：应用名由「拾词 / Study Pad」改为 **「墨知 / MoZhi」**（`main.js` 顶栏、通知、`index.html`/`shici-site` 标题、`strings.xml` app_name/title_activity_main、`capacitor.config.json` appName、`package.json` description、`HANDOVER.md`/`README-交接.md`）。包名 `com.studypad.app` 未变（避免覆盖安装丢失数据）；APK 文件名改为 `~/workspace/墨知.apk`。
+- 新图标：`studypad-app/make-icon.mjs` 重写为「展开书页 + 金色星星」（不指单一学科，以后各科复用），生成所有 mipmap 与 `studypad-app/icon-512.png`。用法：`node make-icon.mjs "$PWD/android/app/src/main"`。
+- 设置页新增「界面」组：字体大小 `fontScale`（0.9/1/1.15/1.3，`applyAppearance()` 设 `html` fontSize 16*scale）、主题色 `theme`（green/blue/amber/red，`document.documentElement.dataset.theme`，`style.css` 末尾 `:root[data-theme=...]` 覆盖颜色）；「学习」组新增「背词自动显示释义」`autoReveal`（关闭则背词卡先隐藏释义、点一下显示；`startStudy`/`restoreStudy` 初始 revealed 取反）。启动时调用 `applyAppearance()`。
 
 ## 待办 / 可继续的方向
 

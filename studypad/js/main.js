@@ -275,7 +275,7 @@ function maybeRemindStudy() {
   try { localStorage.setItem('studypad.remind-shown', key); } catch {}
   toast('今日还没有学习记录，完成今天的计划吧');
   if ('Notification' in window && Notification.permission === 'granted') {
-    try { new Notification('拾词 · 今日学习提醒', { body: '今天的任务还没完成，来学一会儿吧' }); } catch {}
+    try { new Notification('墨知 · 今日学习提醒', { body: '今天的任务还没完成，来学一会儿吧' }); } catch {}
   }
 }
 
@@ -473,7 +473,7 @@ function renderHome() {
   resetCleanups();
   hideTabbar();
   app.bar.innerHTML = '';
-  app.bar.appendChild(el('<div class="title">拾词<small>Study Pad</small></div>'));
+  app.bar.appendChild(el('<div class="title">墨知<small>MoZhi</small></div>'));
   const moreBtn = el(`<button class="icon-btn" aria-label="设置">${ICON.more}</button>`);
   moreBtn.addEventListener('click', renderSettings);
   app.bar.appendChild(moreBtn);
@@ -2104,7 +2104,7 @@ function startStudy(words, label, backTo, size) {
   }
   const list = size && size > 0 ? ordered.slice(0, size) : ordered;
   app.study = {
-    queue: list, total: words.length, index: 0, revealed: false, label,
+    queue: list, total: words.length, index: 0, revealed: app.settings.autoReveal === false, label,
     count: list.length, backTo: backTo || renderSubject, again: 0, solved: 0,
     remembered: 0, skipped: 0, busy: false,
     backLabel: null,
@@ -2139,7 +2139,7 @@ function restoreStudy() {
   if (st.index >= queue.length) return null;
   return {
     queue, total: st.total || queue.length, index: st.index,
-    revealed: false, label: st.label || '上次学习', count: st.count || queue.length,
+    revealed: app.settings.autoReveal === false, label: st.label || '上次学习', count: st.count || queue.length,
     backTo: renderHome, again: st.again || 0, solved: st.solved || 0,
     remembered: st.remembered || 0, skipped: st.skipped || 0, busy: false,
     backLabel: st.back || null,
@@ -3648,6 +3648,29 @@ function renderSettings() {
           <span class="row-value">${loadDailyGoal()} 项</span>
           <div class="chev">${ICON.chev}</div>
         </button>
+        <div class="row">
+          <div class="grow"><div class="name">背词自动显示释义</div><div class="meta">关闭后先看到单词，点一下才显示释义</div></div>
+          <button class="switch ${app.settings.autoReveal !== false ? 'on' : ''}" id="autoReveal" role="switch" aria-checked="${app.settings.autoReveal !== false ? 'true' : 'false'}"><i></i></button>
+        </div>
+      </div>
+
+      <div class="section-label"><h2>界面</h2></div>
+      <div class="card">
+        <button class="row" id="fontRow">
+          <div class="grow"><div class="name">字体大小</div><div class="meta">整体界面文字缩放</div></div>
+          <span class="row-value">${({ 0.9: '小', 1: '标准', 1.15: '大', 1.3: '特大' })[Number(app.settings.fontScale) || 1] || '标准'}</span>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="themeRow">
+          <div class="grow"><div class="name">主题色</div><div class="meta">主色调（按钮、选中态）</div></div>
+          <span class="row-value">${themeName(app.settings.theme)}</span>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="bgRow">
+          <div class="grow"><div class="name">自定义背景</div><div class="meta">选一张图片做界面背景，可调透明度</div></div>
+          <span class="row-value">${app.settings.bgImage ? '已设置' : '未设置'}</span>
+          <div class="chev">${ICON.chev}</div>
+        </button>
       </div>
 
       <div class="section-label"><h2>数据</h2></div>
@@ -3703,6 +3726,32 @@ function renderSettings() {
       onToggle: () => { app.settings = saveSettings({ dailyGoal: n }); },
     })), { onClose: () => renderSettings() });
   });
+  view.querySelector('#autoReveal').addEventListener('click', e => {
+    const on = app.settings.autoReveal === false;
+    app.settings = saveSettings({ autoReveal: on });
+    e.currentTarget.classList.toggle('on', on);
+    e.currentTarget.setAttribute('aria-checked', String(on));
+    toast(on ? '背词时直接显示释义' : '背词时先隐藏释义');
+  });
+  view.querySelector('#fontRow').addEventListener('click', () => {
+    const cur = Number(app.settings.fontScale) || 1;
+    openPickSheet('字体大小', [
+      { label: '小', desc: '界面更紧凑', val: 0.9 },
+      { label: '标准', desc: '默认大小', val: 1 },
+      { label: '大', desc: '更易阅读', val: 1.15 },
+      { label: '特大', desc: '老人机/大字模式', val: 1.3 },
+    ].map(o => ({ label: o.label, desc: o.desc, on: cur === o.val, onToggle: () => { app.settings = saveSettings({ fontScale: o.val }); applyAppearance(); } })), { onClose: () => renderSettings() });
+  });
+  view.querySelector('#themeRow').addEventListener('click', () => {
+    const cur = app.settings.theme || 'green';
+    openPickSheet('主题色', [
+      { label: '墨绿', desc: '默认清爽绿', val: 'green' },
+      { label: '藏蓝', desc: '沉静蓝', val: 'blue' },
+      { label: '赭金', desc: '暖色金', val: 'amber' },
+      { label: '绯红', desc: '醒目红', val: 'red' },
+    ].map(o => ({ label: o.label, desc: o.desc, on: cur === o.val, onToggle: () => { app.settings = saveSettings({ theme: o.val }); applyAppearance(); } })), { onClose: () => renderSettings() });
+  });
+  view.querySelector('#bgRow').addEventListener('click', () => renderBackgroundPicker());
   view.querySelector('#exportBtn').addEventListener('click', () => renderExport());
   view.querySelector('#importBtn').addEventListener('click', () => renderImport());
   view.querySelector('#clearBtn').addEventListener('click', () => {
@@ -3775,5 +3824,111 @@ const tools = mountTools({
   words: () => SUBJECTS.en.units.flatMap(u => u.words),
 });
 
+// 全局外观设置：字号 + 主题色 + 自定义背景
+function themeName(t) {
+  return { green: '墨绿', blue: '藏蓝', amber: '赭金', red: '绯红' }[t || 'green'] || '墨绿';
+}
+
+function applyAppearance() {
+  const scale = Number(app.settings.fontScale) || 1;
+  document.documentElement.style.fontSize = `${16 * scale}px`;
+  document.documentElement.dataset.theme = app.settings.theme || 'green';
+  applyBackground();
+}
+
+// 自定义背景：图片铺在底层，卡片/导航半透明透出；bgOpacity 控制背景图不透明度
+function applyBackground() {
+  let layer = document.getElementById('bgLayer');
+  const img = app.settings.bgImage || '';
+  const op = Number(app.settings.bgOpacity);
+  const a = Number.isFinite(op) ? op : 1;
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'bgLayer';
+    layer.setAttribute('aria-hidden', 'true');
+    document.body.insertBefore(layer, document.body.firstChild);
+  }
+  layer.style.backgroundImage = img ? `url(${JSON.stringify(img)})` : 'none';
+  layer.style.opacity = String(a);
+  document.documentElement.classList.toggle('has-bg', !!img);
+}
+
+function renderBackgroundPicker() {
+  resetCleanups();
+  setTop('自定义背景', '选图 + 调透明度', renderSettings);
+  const cur = app.settings.bgImage || '';
+  const stops = ['#EFE9DC', '#E8F0EA', '#E6EBF3', '#F3E6E1', '#ECE6F2', '#F5EEDF'];
+  const presets = stops.map(c => {
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><rect width='40' height='40' fill='${c}'/><circle cx='30' cy='10' r='12' fill='rgba(255,255,255,.28)'/><path d='M0 40 L14 20 L26 31 L40 18 L40 40 Z' fill='rgba(0,0,0,.05)'/></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  });
+  const view = el(`
+    <section class="view bg-picker-view">
+      <div class="bg-preview" id="bgPreview"><span>背景预览（透明度实时显示）</span></div>
+      <div class="filter-block">
+        <div class="eyebrow">选择预设</div>
+        <div class="chips" id="bgPresets">
+          <button class="chip ${!cur ? 'on' : ''}" data-bg="">无背景</button>
+          ${presets.map((p, i) => `<button class="chip ${cur === p ? 'on' : ''}" data-bg="${esc(p)}">预设 ${i + 1}</button>`).join('')}
+        </div>
+      </div>
+      <div class="filter-block">
+        <div class="eyebrow">从相册选图</div>
+        <input type="file" accept="image/*" id="bgFile" class="search-input" style="margin-top:8px">
+      </div>
+      <div class="filter-block">
+        <div class="eyebrow">背景透明度 <span class="tiny" id="bgOpVal"></span></div>
+        <input type="range" id="bgOpacity" class="bg-range" min="0.1" max="1" step="0.05">
+      </div>
+      <button class="btn primary" id="bgSave" style="margin-top:14px">保存</button>
+    </section>
+  `);
+  const opacityInput = view.querySelector('#bgOpacity');
+  const opVal = view.querySelector('#bgOpVal');
+  const preview = view.querySelector('#bgPreview');
+  let pending = cur;
+  opacityInput.value = String(Number.isFinite(Number(app.settings.bgOpacity)) ? Number(app.settings.bgOpacity) : 1);
+  const paintOp = () => {
+    opVal.textContent = `${Math.round(Number(opacityInput.value) * 100)}%`;
+    preview.style.backgroundImage = pending ? `url(${JSON.stringify(pending)})` : 'none';
+    preview.style.opacity = pending ? String(Number(opacityInput.value)) : '0.3';
+    preview.classList.toggle('empty', !pending);
+    opacityInput.disabled = !pending;
+    if (!pending) opVal.textContent = '';
+  };
+  paintOp();
+  view.querySelectorAll('#bgPresets .chip').forEach(b => {
+    b.addEventListener('click', () => {
+      view.querySelectorAll('#bgPresets .chip').forEach(x => x.classList.toggle('on', x === b));
+      pending = b.dataset.bg || '';
+      paintOp();
+    });
+  });
+  const fileInput = view.querySelector('#bgFile');
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { toast('请选择图片文件'); return; }
+    if (f.size > 6 * 1024 * 1024) { toast('图片太大了，建议小于 6MB'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      pending = String(reader.result || '');
+      view.querySelectorAll('#bgPresets .chip').forEach(x => x.classList.remove('on'));
+      toast('已选用这张图片');
+      paintOp();
+    };
+    reader.readAsDataURL(f);
+  });
+  opacityInput.addEventListener('input', paintOp);
+  view.querySelector('#bgSave').addEventListener('click', () => {
+    app.settings = saveSettings({ bgImage: pending, bgOpacity: Number(opacityInput.value) });
+    applyAppearance();
+    toast(pending ? '背景已保存' : '背景已清除');
+    renderSettings();
+  });
+  show(view);
+}
+
 tools.renderToolsHome = tools.renderToolsHome;
+applyAppearance();
 renderHome();

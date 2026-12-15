@@ -1,6 +1,6 @@
-# 拾词 · 交接说明
+# 墨知（MoZhi）· 交接说明
 
-学习软件「拾词」初版源码（英语九年级上册单词背诵 + 默写 + 收藏夹 + 错题本）。
+学习软件「墨知」初版源码（英语九年级上册单词背诵 + 默写 + 收藏夹 + 错题本）。
 
 ## 包内容
 
@@ -22,7 +22,7 @@
   npx cap copy android
   cd android && ./gradlew assembleDebug
   ```
-  配置：包名 `com.studypad.app`，应用名「拾词」，图标由 `make-icon.mjs` 程序化生成。
+  配置：包名 `com.studypad.app`，应用名「墨知」，图标由 `make-icon.mjs` 程序化生成。
 
 ## 构建环境注意（容器内已踩过的坑）
 

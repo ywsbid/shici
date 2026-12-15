@@ -2304,3 +2304,97 @@ body { font-size: 14px; }
 .sentence-fix { margin-top: 8px; padding: 12px 14px; border-color: rgba(30, 107, 82, .35); background: var(--accent-soft); }
 .sf-text { margin-top: 4px; font-family: var(--serif); font-size: 16px; font-weight: 600; line-height: 1.6; color: var(--ink); white-space: pre-wrap; }
 .sf-hint { margin-top: 6px; font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+
+/* ---------- 主题色 ---------- */
+:root[data-theme="blue"] {
+  --accent: #2F5D8A;
+  --accent-soft: #E3ECF5;
+  --ok: #2F5D8A;
+  --bg: #F1F3F6;
+  --surface-2: #E8ECF1;
+  --line: #DDE2E9;
+  --line-strong: #C7D0DC;
+}
+:root[data-theme="amber"] {
+  --accent: #9A6B1E;
+  --accent-soft: #F5ECD9;
+  --ok: #9A6B1E;
+  --bg: #F6F2E9;
+  --surface-2: #EEE8DA;
+  --line: #E5DECC;
+  --line-strong: #D4C9AF;
+}
+:root[data-theme="red"] {
+  --accent: #9E3B34;
+  --accent-soft: #F6E4E2;
+  --ok: #9E3B34;
+  --bg: #F6F0EE;
+  --surface-2: #EFE4E1;
+  --line: #E6D6D3;
+  --line-strong: #D8BFBA;
+}
+
+/* ---------- 自定义背景 ---------- */
+#bgLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  transition: opacity .2s;
+}
+.app { position: relative; z-index: 1; }
+html.has-bg body { background: #F4F2ED; }
+html.has-bg .app, html.has-bg .view { background: transparent; }
+html.has-bg .card,
+html.has-bg .today-card,
+html.has-bg .row,
+html.has-bg .subject,
+html.has-bg .subj-card,
+html.has-bg .mode-card,
+html.has-bg .task-card,
+html.has-bg .learn-summary > div,
+html.has-bg .stat,
+html.has-bg .quick-row,
+html.has-bg .quiz-opt,
+html.has-bg .quiz-feedback,
+html.has-bg .qd-card,
+html.has-bg .paper-preview,
+html.has-bg .filter-panel,
+html.has-bg .grammar-card,
+html.has-bg .graph-stage,
+html.has-bg .qb-bar,
+html.has-bg .search-input,
+html.has-bg .scope-pick,
+html.has-bg .pick-btn,
+html.has-bg .sentence-word-card,
+html.has-bg .sentence-input,
+html.has-bg .sentence-checks,
+html.has-bg .sentence-parse { background: rgba(255, 255, 255, .82); }
+html.has-bg .tabbar { background: rgba(255, 255, 255, .86); }
+html.has-bg .topbar { background: transparent; }
+.bg-range { width: 100%; margin-top: 12px; accent-color: var(--accent); }
+.bg-preview {
+  position: relative;
+  height: 140px;
+  margin-top: 6px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--line-strong);
+  background-color: var(--surface);
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.bg-preview.empty { background-image: none !important; opacity: 1 !important; }
+.bg-preview span {
+  position: relative;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(255,255,255,.72);
+}
