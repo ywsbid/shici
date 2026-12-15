@@ -1,0 +1,3779 @@
+import { units } from './data-part4.js';
+import { mathUnits, mathQuiz } from './data-math.js';
+import { grammarTopics } from './data-grammar.js';
+import { mountTools } from './tools.js';
+import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, DAILY_GOAL, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, markMathDone, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone } from './store.js';
+
+// 科目注册表：每个科目有自己的单元与条目；条目统一字段 en(正面) / cn(背面)
+// 把 mathQuiz 转到和英语一样的 units 结构（仅用于首页科目卡片统计）
+function normalizeMathQuizUnits(list) {
+  return list.map(c => ({
+    unit: c.chapter,
+    title: c.title,
+    words: c.questions.map((q, i) => ({ id: `m${c.chapter}-q${i}`, en: '', ph: '', pos: '', cn: q.stem, ex: '', exCn: '', unit: c.chapter })),
+  }));
+}
+
+function normalizeMathUnits(list) {
+  return list.map(u => ({
+    unit: u.unit,
+    title: u.title,
+    words: u.items.map(it => ({
+      id: it.id, en: it.term, ph: '', pos: '', cn: it.body, ex: '', exCn: '', unit: u.unit,
+    })),
+  }));
+}
+
+const SUBJECTS = {
+  en: {
+    id: 'en', name: '英语', mark: 'Aa', version: '人教版（2024）',
+    units: units,
+    unitLabel: 'Unit',
+    wordLabel: '词',
+    searchPlaceholder: '搜索单词 / 中文释义',
+  },
+  math: {
+    id: 'math', name: '数学', mark: '∑', version: '人教版（2024）',
+    units: normalizeMathQuizUnits(mathQuiz),
+    unitLabel: '章',
+    wordLabel: '题',
+    searchPlaceholder: '搜索题目 / 关键词',
+  },
+};
+
+let curSubjectId = 'en';
+const subject = () => SUBJECTS[curSubjectId];
+const allWords = () => subject().units.flatMap(u => u.words);
+const curUnits = () => subject().units;
+const unitName = u => (subject().id === 'math' ? `第 ${u} 章` : `Unit ${u}`);
+
+setTotalWords(SUBJECTS.en.units.flatMap(u => u.words).length);
+useLibrary('renjiao-9a-2024-v1');
+
+const ICON = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>',
+  starFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V6.5A2.5 2.5 0 016.5 4H20v13.5H6.5A2.5 2.5 0 004 20z"/><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M8.5 8.5h7"/><path d="M8.5 12h4.5"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-.8L19 8.2a2 2 0 000-2.8l-.4-.4a2 2 0 00-2.8 0L4.8 16z"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg>',
+  sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 010 6"/><path d="M18 6.5a7.5 7.5 0 010 11"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V4"/><path d="M5 5h12l-2 3.5 2 3.5H5"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 6.5"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c1 3-1.5 4.5-1.5 7 0 1.4 1 2.5 2.5 2.5s2.5-1.1 2.5-2.5c1.5 1.5 2 3.2 2 5a5.5 5.5 0 01-11 0c0-3.5 2.5-5.5 5.5-12z"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg>',
+  paper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/><path d="M10 12h5"/><path d="M10 15.5h5"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5"/></svg>',
+};
+
+const app = {
+  el: document.getElementById('views'),
+  bar: document.getElementById('topbar'),
+  progress: loadProgress(),
+  favs: loadFavorites(),
+  wrong: new Set(loadWrong()),
+  wrongDone: new Set(),
+  settings: loadSettings(),
+  study: null,
+  dictation: null,
+  mathQuiz: null,
+  paper: null,
+  tab: 'home',
+  cleanups: [],
+  tabbar: document.getElementById('tabbar'),
+};
+
+// ---------- 底部导航 ----------
+const TABS = [
+  { id: 'home', label: '首页', icon: ICON.home },
+  { id: 'learn', label: '学习', icon: ICON.grid },
+  { id: 'paper', label: '试卷', icon: ICON.paper },
+  { id: 'me', label: '我的', icon: ICON.user },
+];
+
+function showTabbar(active) {
+  app.tab = active;
+  app.tabbar.innerHTML = '';
+  TABS.forEach(t => {
+    const b = el(`<button class="tab ${t.id === active ? 'on' : ''}" data-tab="${t.id}" aria-label="${t.label}"><span class="tab-ico">${t.icon}</span><span class="tab-lb">${t.label}</span></button>`);
+    b.addEventListener('click', () => { if (app.tab !== t.id) renderTab(t.id); });
+    app.tabbar.appendChild(b);
+  });
+  app.tabbar.classList.add('show');
+  app.el.classList.add('has-tab');
+}
+
+function hideTabbar() {
+  app.tabbar.classList.remove('show');
+  app.el.classList.remove('has-tab');
+}
+
+function renderTab(id) {
+  app.tab = id;
+  if (id === 'learn') renderSubjects();
+  else if (id === 'paper') renderPaperSetup();
+  else if (id === 'me') renderMe();
+  else renderHome();
+}
+
+function backToTab() {
+  renderTab(app.tab);
+}
+
+// ---------- 工具 ----------
+function el(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+let toastTimer;
+function toast(msg) {
+  let node = document.querySelector('.toast');
+  if (!node) {
+    node = el('<div class="toast"></div>');
+    document.body.appendChild(node);
+  }
+  node.textContent = msg;
+  node.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('show'), 1600);
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function learnedCount(words) {
+  return words.filter(w => (app.progress[w.id]?.stage || 0) >= STAGE.LEARNING).length;
+}
+
+// 词性可能合并在释义里（如「有耐心的；n. 病人」），拆成 [词性, 释义] 列表展示；
+// 没带词性前缀的后续义项并入上一项（用「；」连在同一行）
+function cnParts(w) {
+  const parts = w.cn.split(/[；;]/).map(s => s.trim()).filter(Boolean);
+  const out = [];
+  parts.forEach((p, i) => {
+    const m = p.match(/^(n|v|adj|adv|prep|pron|phr|conj|num)\.\s*(.+)$/);
+    if (m) out.push({ pos: m[1] + '.', text: m[2] });
+    else if (i === 0) out.push({ pos: w.pos || '', text: p });
+    else if (out.length) out[out.length - 1].text += '；' + p;
+    else out.push({ pos: '', text: p });
+  });
+  return out;
+}
+
+// 按状态机读词的阶段：0 未学，1 学习中，2 熟悉，3 已掌握
+function masteryOf(w) {
+  return app.progress[w.id]?.stage || 0;
+}
+
+// 错题本/收藏按科目分：数学题 id 以 m 开头，英语词 id 以 u 开头
+function wrongIdsOf(sid = curSubjectId) {
+  return [...app.wrong].filter(id => (sid === 'math' ? id.startsWith('m') : !id.startsWith('m')));
+}
+function wrongCountOf(sid = curSubjectId) {
+  return wrongIdsOf(sid).length;
+}
+function favIdsOf(sid = curSubjectId) {
+  return [...app.favs].filter(id => (sid === 'math' ? id.startsWith('m') : !id.startsWith('m')));
+}
+function favCountOf(sid = curSubjectId) {
+  return favIdsOf(sid).length;
+}
+
+function refreshStats() {
+  app.progress = loadProgress();
+  app.favs = loadFavorites();
+  app.wrong = new Set(loadWrong());
+  app.wrongDone = loadWrongDone();
+}
+
+let ttsWarned = false;
+let audioEl = null;
+
+// 在线真人发音（有道词典）：音色标准，单词和短语都能读；失败时回退系统 TTS
+function speakOnline(text) {
+  try {
+    if (audioEl) { audioEl.pause(); audioEl = null; }
+    const t = app.settings.accent === 'uk' ? 1 : 2;
+    const u = `https://dict.youdao.com/dictvoice?type=${t}&audio=` + encodeURIComponent(text);
+    const a = new Audio(u);
+    let fellBack = false;
+    const fallbackOnce = () => { if (!fellBack) { fellBack = true; speakFallback(text); } };
+    a.addEventListener('error', fallbackOnce);
+    a.play().catch(fallbackOnce);
+    audioEl = a;
+    return true;
+  } catch { return false; }
+}
+
+function speakFallback(text) {
+  // Android 壳里 WebView 的 speechSynthesis 不可用，优先走原生 TTS 桥
+  if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+    try {
+      if (window.AndroidTTS.failed && window.AndroidTTS.failed()) {
+        if (!ttsWarned) { ttsWarned = true; toast('系统没有可用的英文语音引擎，请到系统设置里安装 TTS'); }
+        return;
+      }
+      window.AndroidTTS.speak(text);
+      return;
+    } catch {}
+  }
+  if ('speechSynthesis' in window) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = app.settings.accent === 'uk' ? 'en-GB' : 'en-US';
+    u.rate = 0.9;
+    // 部分浏览器 voices 异步加载，等一下再选英文声
+    const voices = speechSynthesis.getVoices();
+    const en = voices.find(v => /^en/i.test(v.lang));
+    if (en) u.voice = en;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+    if (!ttsWarned && voices.length === 0) {
+      ttsWarned = true;
+      // 浏览器没有任何可用语音时，提示用户而不是静默失败
+      setTimeout(() => { if (speechSynthesis.getVoices().length === 0) toast('当前设备没有可用的语音，发音无法播放'); }, 400);
+    }
+    return;
+  }
+  if (!ttsWarned) { ttsWarned = true; toast('当前设备不支持发音'); }
+}
+
+function speak(text) {
+  if (speakOnline(text)) return;
+  speakFallback(text);
+}
+
+function speakIfAuto(text) {
+  if (app.settings.autoSpeak) speak(text);
+}
+
+// 每日提醒：开启后，当天还没学习且已到设定时间，首次进入首页给一次轻提示
+function maybeRemindStudy() {
+  if (!app.settings.remindEnabled) return;
+  const now = new Date();
+  const [hh, mm] = String(app.settings.remindTime || '20:00').split(':').map(Number);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (nowMin < (hh || 20) * 60 + (mm || 0)) return;
+  const today = loadToday();
+  if (today.done > 0) return;
+  const d = new Date();
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (localStorage.getItem('studypad.remind-shown') === key) return;
+  try { localStorage.setItem('studypad.remind-shown', key); } catch {}
+  toast('今日还没有学习记录，完成今天的计划吧');
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification('拾词 · 今日学习提醒', { body: '今天的任务还没完成，来学一会儿吧' }); } catch {}
+  }
+}
+
+function setTop(title, sub, backTo) {
+  hideTabbar();
+  app.bar.innerHTML = '';
+  if (backTo) {
+    const b = el(`<button class="icon-btn back" aria-label="返回">${ICON.back}</button>`);
+    b.addEventListener('click', backTo);
+    app.bar.appendChild(b);
+  }
+  const t = el(`<div class="title">${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`);
+  app.bar.appendChild(t);
+}
+
+function show(node, { noScroll = false } = {}) {
+  app.el.innerHTML = '';
+  if (noScroll) node.classList.add('no-scroll');
+  app.el.appendChild(node);
+}
+
+// 每个页面渲染前先清掉上一页注册的监听，避免泄漏
+function resetCleanups() {
+  if (app.cleanups) {
+    app.cleanups.forEach(fn => fn());
+    app.cleanups = [];
+  }
+}
+
+// 每日目标选择
+function openGoalPicker(current) {
+  const old = document.querySelector('.goal-sheet');
+  if (old) old.remove();
+  const sheet = el(`
+    <div class="goal-sheet" id="goalSheet">
+      <div class="goal-sheet-inner">
+        <div class="goal-sheet-title">每天学多少个词？</div>
+        <div class="chips" id="goalChips">
+          ${[10, 15, 20, 30, 50].map(n => `<button class="chip ${n === current ? 'on' : ''}" data-n="${n}">${n} 个</button>`).join('')}
+        </div>
+        <button class="btn quiet" id="goalCancel">取消</button>
+      </div>
+    </div>
+  `);
+  document.body.appendChild(sheet);
+  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.remove(); });
+  sheet.querySelector('#goalCancel').addEventListener('click', () => sheet.remove());
+  sheet.querySelectorAll('#goalChips .chip').forEach(b => {
+    b.addEventListener('click', () => {
+      app.settings = saveSettings({ dailyGoal: Number(b.dataset.n) });
+      sheet.remove();
+      renderHome();
+    });
+  });
+}
+
+// ---------- 通用选择层（可叠加：点选项可再开下一层） ----------
+function closePickSheets() {
+  document.querySelectorAll('.pick-sheet').forEach(n => n.remove());
+}
+
+function openPickSheet(title, options, opts = {}) {
+  if (typeof opts === 'boolean') opts = { multi: opts };
+  const multi = !!opts.multi;
+  const sheet = el(`
+    <div class="goal-sheet pick-sheet">
+      <div class="goal-sheet-inner">
+        <div class="pick-sheet-head">
+          <div class="goal-sheet-title">${esc(title)}</div>
+          <button class="pick-close" aria-label="关闭">×</button>
+        </div>
+        <div class="pick-list">
+          ${options.map((o, i) => `
+            <button class="pick-option ${o.on ? 'on' : ''}" data-i="${i}">
+              <span class="pick-option-main">
+                <span class="po-name">${esc(o.label)}</span>
+                ${o.desc ? `<span class="po-desc">${esc(o.desc)}</span>` : ''}
+              </span>
+              ${o.on ? '<span class="po-check">✓</span>' : (o.more ? `<span class="po-more">${esc(o.more)} ›</span>` : '')}
+            </button>`).join('')}
+        </div>
+        ${multi ? '<button class="btn primary pick-done">完成</button>' : ''}
+      </div>
+    </div>
+  `);
+  document.body.appendChild(sheet);
+  const close = () => { sheet.remove(); opts.onClose && opts.onClose(); };
+  sheet.addEventListener('click', e => { if (e.target === sheet) close(); });
+  sheet.querySelector('.pick-close').addEventListener('click', close);
+  const done = sheet.querySelector('.pick-done');
+  if (done) done.addEventListener('click', close);
+  sheet.querySelectorAll('.pick-option').forEach(b => {
+    b.addEventListener('click', () => {
+      const o = options[Number(b.dataset.i)];
+      if (o.keepOpen) { o.onToggle && o.onToggle(); return; }
+      o.onToggle && o.onToggle();
+      if (multi) {
+        b.classList.toggle('on');
+        const chk = b.querySelector('.po-check');
+        if (chk) chk.remove();
+        if (b.classList.contains('on')) b.insertAdjacentHTML('beforeend', '<span class="po-check">✓</span>');
+        opts.onChange && opts.onChange();
+      } else {
+        sheet.remove();
+        opts.onClose && opts.onClose();
+      }
+    });
+  });
+  return sheet;
+}
+
+// 英语范围选择：级联到“按单元”的第二层
+function openStudyScopeSheet(state, onPicked) {
+  closePickSheets();
+  openPickSheet('选择范围', [
+    {
+      label: '全部单元（九年级上册）', desc: `${allWords().length} 词`,
+      on: state.source === 'grade',
+      onToggle: () => { state.source = 'grade'; state.unit = null; closePickSheets(); onPicked(); },
+    },
+    {
+      label: '按单元', desc: '选择具体单元', more: '下一层', keepOpen: true,
+      on: state.source === 'unit',
+      onToggle: (sheet) => {
+        const cur = state.unit || 1;
+        openPickSheet('选择单元', curUnits().map(u => ({
+          label: `${unitName(u.unit)} · ${u.title}`, desc: `${u.words.length} 词`,
+          on: state.source === 'unit' && state.unit === u.unit,
+          onToggle: () => { state.source = 'unit'; state.unit = u.unit; closePickSheets(); onPicked(); },
+        })), { onClose: () => onPicked() });
+      },
+    },
+    {
+      label: '收藏夹', desc: `${allWords().filter(w => app.favs.has(w.id)).length} 词`,
+      on: state.source === 'fav',
+      onToggle: () => { state.source = 'fav'; state.unit = null; closePickSheets(); onPicked(); },
+    },
+    {
+      label: '错题本', desc: `${allWords().filter(w => app.wrong.has(w.id)).length} 词`,
+      on: state.source === 'wrong',
+      onToggle: () => { state.source = 'wrong'; state.unit = null; closePickSheets(); onPicked(); },
+    },
+  ], { onClose: () => onPicked() });
+}
+
+// ---------- 首页 ----------
+function subjectCardsHtml() {
+  return Object.values(SUBJECTS).map(sj => {
+    const items = sj.units.flatMap(u => u.words);
+    const k = sj.id === 'math' ? mathProgRight() : learnedCount(items);
+    const t = items.length;
+    return `
+      <button class="subject subject-item" data-subject="${sj.id}">
+        <div class="mark">${sj.mark}</div>
+        <div class="grow">
+          <div class="name">${sj.name}</div>
+          <div class="meta">九年级上册 · ${sj.version} · ${t} ${sj.wordLabel}</div>
+          <div class="bar"><i style="width:${t ? (k / t) * 100 : 0}%"></i></div>
+        </div>
+        <div class="chev">${ICON.chev}</div>
+      </button>`;
+  }).join('');
+}
+
+function bindSubjectItems(root) {
+  root.querySelectorAll('.subject-item').forEach(b => {
+    b.addEventListener('click', () => {
+      curSubjectId = b.dataset.subject;
+      app.study = null;
+      app.dictation = null;
+      if (b.dataset.subject === 'math') renderMathSubject();
+      else renderSubject();
+    });
+  });
+}
+
+function subjectGridHtml() {
+  return Object.values(SUBJECTS).map(sj => {
+    const items = sj.units.flatMap(u => u.words);
+    const k = sj.id === 'math' ? mathProgRight() : learnedCount(items);
+    const t = items.length;
+    const pct = t ? Math.round((k / t) * 100) : 0;
+    return `
+      <button class="subj-card subject-item" data-subject="${sj.id}">
+        <span class="subj-mark">${sj.mark}</span>
+        <span class="subj-name">${sj.name}</span>
+        <span class="subj-pct">${pct}<small>%</small></span>
+        <span class="subj-bar"><i style="width:${pct}%"></i></span>
+        <span class="subj-meta">${k}/${t} ${sj.wordLabel}</span>
+      </button>`;
+  }).join('');
+}
+
+function renderHome() {
+  resetCleanups();
+  hideTabbar();
+  app.bar.innerHTML = '';
+  app.bar.appendChild(el('<div class="title">拾词<small>Study Pad</small></div>'));
+  const moreBtn = el(`<button class="icon-btn" aria-label="设置">${ICON.more}</button>`);
+  moreBtn.addEventListener('click', renderSettings);
+  app.bar.appendChild(moreBtn);
+
+  refreshStats();
+  maybeRemindStudy();
+  const favEnCount = favCountOf('en');
+  const favMathCount = favCountOf('math');
+  const favCount = favEnCount + favMathCount;
+  const wrongCount = wrongCountOf('en') + wrongCountOf('math');
+  const today = loadToday();
+  const streak = loadStreak();
+  const dailyGoal = loadDailyGoal();
+  const goalDone = today.done;
+  const goalPct = Math.min(100, Math.round((goalDone / dailyGoal) * 100));
+  const remain = Math.max(0, dailyGoal - goalDone);
+  const enTodayCount = today.enDone || 0;
+  const enRemain = Math.max(0, dailyGoal - enTodayCount);
+  const todayPick = pickTodayWords(enRemain || 10);
+  const savedStudy = restoreStudy();
+  const mathToday = today.math || 0;
+  // today.done 是「英语词(去重) + 数学题」的混合项数；英语词数用 store 的 enDone，不把数学算进去
+  const goalDoneFlag = goalPct >= 100;
+  const ctaLabel = goalDoneFlag ? '今日目标已完成 · 继续复习'
+    : enRemain > 0 ? `背今天的 ${todayPick.list.length} 个词`
+    : `刷今天的 ${Math.max(3, dailyGoal - mathToday)} 道数学题`;
+  const hour = new Date().getHours();
+  const greet = hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
+  const todayBits = [
+    today.learned ? `学了 ${today.learned} 词` : '',
+    today.dictated ? `默写 ${today.dictated} 词` : '',
+    today.math ? `数学 ${today.math} 题` : '',
+  ].filter(Boolean).join(' · ');
+
+  const view = el(`
+    <section class="view home-view">
+      <div class="home-top">
+        <div class="eyebrow">${new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</div>
+        <h1 class="home-greet">${greet}</h1>
+      </div>
+
+      <div class="today-card ${goalPct >= 100 ? 'done' : ''}">
+        <div class="today-head">
+          <span class="today-label">今日目标</span>
+          <button class="today-goal" id="goalEdit" aria-label="调整每日目标">${Math.min(goalDone, dailyGoal)} / ${dailyGoal} ›</button>
+        </div>
+        <div class="bar"><i style="width:${goalPct}%"></i></div>
+        <div class="today-meta">
+          <span>${goalPct >= 100 ? '今日目标已完成' : `还差 ${remain} 项`}</span>
+          ${streak > 0 ? `<span class="streak">${ICON.flame}连续 ${streak} 天</span>` : ''}
+        </div>
+        <button class="btn primary today-cta" id="startToday">${ctaLabel}</button>
+        <div class="today-note">${todayPick.list.length ? `${todayPick.hasFresh ? `还有 ${todayPick.freshCount} 个新词没学` : '复习没掌握的词'} · 本组 ${todayPick.list.length} 词` : '英语词已全部掌握，可以改刷数学题'}${todayBits ? ` · ${todayBits}` : ''}</div>
+      </div>
+
+      ${savedStudy ? `
+      <button class="resume-row" id="resumeStudy">
+        <div class="rr-ico">${ICON.book}</div>
+        <div class="grow">
+          <div class="rr-t">继续上次学 · 第 ${savedStudy.index + 1}/${savedStudy.queue.length}</div>
+          <div class="rr-s">${esc(savedStudy.label)}</div>
+        </div>
+        <div class="chev">${ICON.chev}</div>
+      </button>` : ''}
+
+      <div class="section-label"><h2>学习</h2><span class="tiny">按科目进入</span></div>
+      <div class="subject-grid">${subjectGridHtml()}</div>
+
+      <div class="section-label"><h2>练习</h2></div>
+      <div class="card">
+        <button class="row" id="taskMath">
+          <div class="unit-badge">∑</div>
+          <div class="grow"><div class="name">刷数学题</div><div class="meta">${mathToday ? `今天已做 ${mathToday} 题 · 目标 ${dailyGoal} 题` : `今日目标 ${dailyGoal} 题（选择+填空）`}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="quickDict">
+          <div class="unit-badge">${ICON.pen}</div>
+          <div class="grow"><div class="name">默写单词</div><div class="meta">${today.dictated ? `今天已默 ${today.dictated} 词` : '看中文写英文，逐题核对'}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="quickPaper">
+          <div class="unit-badge">${ICON.paper}</div>
+          <div class="grow"><div class="name">试卷模式</div><div class="meta">随机组卷 · 统一判分</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+
+      <div class="section-label"><h2>工具</h2><span class="tiny">小工具集合</span></div>
+      <div class="card" id="homeTools">
+        ${tools.items.map(t => `
+        <button class="row home-tool-row" data-tool="${t.id}">
+          <div class="unit-badge">${esc(t.mark)}</div>
+          <div class="grow"><div class="name">${esc(t.name)}</div><div class="meta">${esc(t.desc)}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>`).join('')}
+      </div>
+
+      ${(wrongCount || favCount) ? `
+      <div class="section-label"><h2>错题与收藏</h2></div>
+      <div class="card">
+        ${wrongCount ? `
+        <button class="row" id="taskWrong">
+          <div class="unit-badge">✎</div>
+          <div class="grow"><div class="name">复习错题</div><div class="meta">英语 ${wrongCountOf('en')} 词 · 数学 ${wrongCountOf('math')} 题待攻克</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>` : ''}
+        ${favCount ? `
+        <button class="row" id="favEntryHome">
+          <div class="unit-badge">★</div>
+          <div class="grow"><div class="name">收藏夹</div><div class="meta">${[favEnCount ? `英语 ${favEnCount} 个单词` : '', favMathCount ? `数学 ${favMathCount} 道题` : ''].filter(Boolean).join(' · ')}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>` : ''}
+      </div>` : ''}
+    </section>
+  `);
+  bindSubjectItems(view);
+  view.querySelector('#goalEdit')?.addEventListener('click', () => openGoalPicker(dailyGoal));
+  view.querySelector('#resumeStudy')?.addEventListener('click', continueStudy);
+  view.querySelector('#favEntryHome')?.addEventListener('click', () => renderFavBook(() => renderHome()));
+  view.querySelector('#startToday').addEventListener('click', () => {
+    if (enRemain > 0 && todayPick.list.length) {
+      curSubjectId = 'en';
+      startStudy(todayPick.list, goalDoneFlag ? '额外复习' : '今日待学', renderHome, todayPick.list.length);
+      return;
+    }
+    if (remain > 0) {
+      curSubjectId = 'math';
+      startMathToday();
+      return;
+    }
+    toast('今日目标已完成，可以继续复习');
+    renderHome();
+  });
+  view.querySelector('#taskMath').addEventListener('click', () => {
+    curSubjectId = 'math';
+    startMathToday();
+  });
+  view.querySelector('#taskWrong')?.addEventListener('click', () => renderWrongBook(() => renderHome()));
+  view.querySelector('#quickDict').addEventListener('click', () => {
+    curSubjectId = 'en';
+    renderDictateSetup();
+  });
+  view.querySelector('#quickPaper').addEventListener('click', () => renderTab('paper'));
+  view.querySelectorAll('.home-tool-row').forEach(b => {
+    b.addEventListener('click', () => {
+      const t = tools.items.find(x => x.id === b.dataset.tool);
+      if (t) t.render();
+    });
+  });
+  show(view);
+  showTabbar('home');
+}
+
+// ---------- 学习 Tab ----------
+function renderSubjects() {
+  resetCleanups();
+  refreshStats();
+  setTop('学习', '按科目进入');
+  const today = loadToday();
+  const streak = loadStreak();
+  const view = el(`
+    <section class="view">
+      <div class="learn-summary">
+        <div><b>${today.enDone || 0}</b><span>今日学词</span></div>
+        <div><b>${today.math || 0}</b><span>今日数学</span></div>
+        <div><b>${streak}</b><span>连续天数</span></div>
+      </div>
+      <div class="section-label"><h2>科目</h2><span class="tiny">九年级上册</span></div>
+      <div class="subject-grid">${subjectGridHtml()}</div>
+      <div class="section-label"><h2>更多科目</h2></div>
+      <div class="placeholder-subject">语文 · 物理 · 化学 …… 正在准备</div>
+    </section>
+  `);
+  bindSubjectItems(view);
+  show(view);
+  showTabbar('learn');
+}
+
+// ---------- 我的 Tab ----------
+function renderMe() {
+  resetCleanups();
+  refreshStats();
+  setTop('我的', '学习记录保存在本机');
+  const enItems = SUBJECTS.en.units.flatMap(u => u.words);
+  const knownEn = learnedCount(enItems);
+  const knownMath = mathProgRight();
+  const streak = loadStreak();
+  const enWrong = wrongCountOf('en');
+  const mathWrong = wrongCountOf('math');
+  const enFav = favCountOf('en');
+  const mathFav = favCountOf('math');
+  const view = el(`
+    <section class="view">
+      <button class="stats stats-link" id="meStats" aria-label="学习报告">
+        <div class="stat"><div class="num">${streak}</div><div class="lbl">连续天数</div></div>
+        <div class="stat"><div class="num">${knownEn}</div><div class="lbl">英语已学</div></div>
+        <div class="stat"><div class="num">${knownMath}</div><div class="lbl">数学做对</div></div>
+      </button>
+      <div class="section-label"><h2>学习</h2></div>
+      <div class="card">
+        <button class="row" id="meReport">
+          <div class="unit-badge">${ICON.grid}</div>
+          <div class="grow"><div class="name">学习报告</div><div class="meta">两科进度、近 7 天记录</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="meWrong">
+          <div class="unit-badge">✎</div>
+          <div class="grow"><div class="name">错题本</div><div class="meta">${(enWrong || mathWrong) ? `英语 ${enWrong} 词 · 数学 ${mathWrong} 题` : '还没有错题'}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="meFav">
+          <div class="unit-badge">★</div>
+          <div class="grow"><div class="name">收藏夹</div><div class="meta">${[enFav ? `英语 ${enFav} 词` : '', mathFav ? `数学 ${mathFav} 题` : ''].filter(Boolean).join(' · ') || '还没有收藏'}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+      <div class="section-label"><h2>设置</h2></div>
+      <div class="card">
+        <button class="row" id="meSettings">
+          <div class="unit-badge">⚙</div>
+          <div class="grow"><div class="name">设置</div><div class="meta">自动朗读、导出导入、清除记录</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+      <div class="tiny" style="margin-top:18px;line-height:1.7">学习记录保存在本机浏览器中，不会上传。后续会加入更多科目与年级。</div>
+    </section>
+  `);
+  view.querySelector('#meStats').addEventListener('click', renderStats);
+  view.querySelector('#meReport').addEventListener('click', renderStats);
+  view.querySelector('#meWrong').addEventListener('click', () => renderWrongBook(() => renderMe()));
+  view.querySelector('#meFav').addEventListener('click', () => renderFavBook(() => renderMe()));
+  view.querySelector('#meSettings').addEventListener('click', renderSettings);
+  show(view);
+  showTabbar('me');
+}
+
+// 数学：开始今天的一组题
+function startMathToday() {
+  const goal = loadDailyGoal();
+  const t = loadToday();
+  const n = Math.max(3, goal - (t.math || 0));
+  const pool = mathAllQuestions().filter(q => app.wrong.has(q.id) || !(app.progress[q.id]?.stage >= STAGE.LEARNING));
+  const list = shuffle(pool.length ? pool : mathAllQuestions()).slice(0, n);
+  if (!list.length) { toast('题目都做完了'); return; }
+  startMathQuiz(list, '今日刷题', { backTo: renderHome });
+}
+
+// 数学错题本
+
+
+
+// 题库里的平方/立方写成 x2/x3，显示时转成 x²/x³
+function prettyMath(str) {
+  return String(str)
+    .replace(/([a-zA-Z0-9²³）)])2(?![0-9a-zA-Z])/g, '$1²')
+    .replace(/([a-zA-Z0-9²³）)])3(?![0-9a-zA-Z])/g, '$1³');
+}
+
+
+// ---------- 错题本（分科目） ----------
+let wrongBookFilter = 'all'; // all | en | math
+
+function renderWrongBook(backTo = backToTab) {
+  resetCleanups();
+  refreshStats();
+  setTop('错题本', '错过的题', backTo);
+
+  const allEn = SUBJECTS.en.units.flatMap(u => u.words);
+  const allMath = mathAllQuestions();
+  const enWords = allEn.filter(w => app.wrong.has(w.id));
+  const mathQs = allMath.filter(q => app.wrong.has(q.id));
+  const enDone = allEn.filter(w => app.wrongDone.has(w.id));
+  const mathDone = allMath.filter(q => app.wrongDone.has(q.id));
+  const pending = enWords.length + mathQs.length;
+  const doneCount = enDone.length + mathDone.length;
+
+  const view = el(`
+    <section class="view wrong-book-view">
+      <div class="wrong-summary">
+        <span>待攻克 <b>${pending}</b></span>
+        <span>已掌握 <b>${doneCount}</b></span>
+      </div>
+      <div class="pick-row" style="margin-top:8px">
+        <button class="pick-btn" id="wbPickFilter">
+          <span class="pick-label">筛选</span><span class="pick-value">${wrongBookFilter === 'all' ? '全部' : wrongBookFilter === 'en' ? '只看英语' : '只看数学'}</span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+
+      ${wrongBookFilter !== 'math' ? `
+      <div class="section-label"><h2>英语错题本</h2><span class="tiny">${enWords.length} 词待攻克</span></div>
+      ${enWords.length ? `
+        <div class="card" id="wbEnList">
+          ${enWords.map(w => `
+            <div class="word-row wrong-word-row">
+              <div class="grow">
+                <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
+                <div class="cn">${esc(w.cn)}</div>
+              </div>
+              <button class="wrong-review-btn" data-id="${w.id}" aria-label="标记已掌握">已掌握</button>
+            </div>`).join('')}
+        </div>
+        <div style="margin-top:12px"><button class="btn ghost" id="wbEnStart">开始默写这 ${enWords.length} 个错词</button></div>
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有待攻克的英语错题</div></div></div></div>`}
+      ` : ''}
+
+      ${wrongBookFilter !== 'en' ? `
+      <div class="section-label"><h2>数学错题本</h2><span class="tiny">${mathQs.length} 题待攻克</span></div>
+      ${mathQs.length ? `
+        <div class="card" id="wbMathList">
+          ${mathQs.map((q, i) => `
+            <div class="result-item">
+              <div class="grow">
+                <div class="wb-stem">${i + 1}. ${esc(prettyMath(q.stem))}</div>
+                ${q.fig ? `<div class="q-fig wb-fig">${q.fig}</div>` : ''}
+                <div class="wb-ans">${q.tag ? `<span class="q-tag">${esc(q.tag)}</span> ` : ''}答案：${esc(prettyMath(String(q.type === 'fill' ? (q.answers || [])[0] : q.answer)))}</div>
+                ${q.explain ? `<div class="wb-explain">${esc(prettyMath(q.explain))}</div>` : ''}
+              </div>
+              <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">已掌握</button>
+            </div>`).join('')}
+        </div>
+        <div style="margin-top:12px"><button class="btn primary" id="wbMathStart">开始重练这 ${mathQs.length} 道错题</button></div>
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有待攻克的数学错题</div></div></div></div>`}
+      ` : ''}
+
+      <div class="section-label"><h2>已掌握</h2><span class="tiny">${doneCount} 项</span></div>
+      ${doneCount ? `
+        <div class="card" id="wbDoneList">
+          ${enDone.map(w => `
+            <div class="word-row wrong-word-row">
+              <div class="grow"><span class="wrong-subj">英</span><span class="en">${esc(w.en)}</span><div class="cn">${esc(w.cn)}</div></div>
+              <button class="wrong-restore-btn" data-id="${w.id}">移回待攻克</button>
+            </div>`).join('')}
+          ${mathDone.map(q => `
+            <div class="result-item">
+              <div class="grow"><div class="wb-stem"><span class="wrong-subj">数</span>${esc(prettyMath(q.stem))}</div></div>
+              <button class="wrong-restore-btn" data-id="${q.id}">移回</button>
+            </div>`).join('')}
+        </div>
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有标记为已掌握的错题</div></div></div></div>`}
+    </section>
+  `);
+
+  view.querySelector('#wbPickFilter').addEventListener('click', () => {
+    openPickSheet('筛选错题本', [
+      { label: '全部', desc: '英语和数学一起看', on: wrongBookFilter === 'all', onToggle: () => { wrongBookFilter = 'all'; } },
+      { label: '只看英语', desc: `英语 ${enWords.length} 词 · 已掌握 ${enDone.length}`, on: wrongBookFilter === 'en', onToggle: () => { wrongBookFilter = 'en'; } },
+      { label: '只看数学', desc: `数学 ${mathQs.length} 题 · 已掌握 ${mathDone.length}`, on: wrongBookFilter === 'math', onToggle: () => { wrongBookFilter = 'math'; } },
+    ], { onClose: () => renderWrongBook(backTo) });
+  });
+  view.querySelector('#wbEnStart')?.addEventListener('click', () => {
+    curSubjectId = 'en';
+    renderDictateSetup('wrong');
+  });
+  if (mathQs.length) {
+    const list = view.querySelector('#wbMathList');
+    const tip = el(`<div class="wrong-tip">答对后自动移出；也可点右侧「已掌握」手动归档。</div>`);
+    list.after(tip);
+  }
+  view.querySelectorAll('.wrong-review-btn').forEach(b => {
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      markWrongDone(b.dataset.id);
+      refreshStats();
+      toast('已移入「已掌握」');
+      renderWrongBook(backTo);
+    });
+  });
+  view.querySelectorAll('.wrong-restore-btn').forEach(b => {
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      restoreWrongDone(b.dataset.id);
+      refreshStats();
+      toast('已移回待攻克');
+      renderWrongBook(backTo);
+    });
+  });
+  view.querySelector('#wbMathStart')?.addEventListener('click', () => {
+    curSubjectId = 'math';
+    startMathQuiz(mathQs, '错题本', { wrongMode: true, backTo: () => renderWrongBook(backTo) });
+  });
+  show(view);
+}
+
+// ---------- 收藏夹预览（英语单词 + 数学题） ----------
+function renderFavBook(backTo = backToTab) {
+  resetCleanups();
+  refreshStats();
+  setTop('收藏夹', '', backTo);
+  const words = SUBJECTS.en.units.flatMap(u => u.words).filter(w => app.favs.has(w.id));
+  const mathQs = mathAllQuestions().filter(q => app.favs.has(q.id));
+  const view = el(`
+    <section class="view">
+      <div class="section-label"><h2>英语单词</h2><span class="tiny">${words.length} 词</span></div>
+      ${words.length ? `
+        <div class="card" id="favList">
+          ${words.map(w => `
+            <div class="word-row">
+              <div class="grow">
+                <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
+                <div class="cn">${esc(w.cn)}</div>
+              </div>
+              <button class="star on" data-id="${w.id}" aria-label="收藏">${ICON.starFill}</button>
+            </div>`).join('')}
+        </div>
+        <div style="display:flex;gap:12px;margin-top:12px">
+          <button class="btn ghost" id="favStudy">背这些词</button>
+          <button class="btn primary" id="favDict">默写这些词</button>
+        </div>
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有收藏单词，在单词列表或详情页点星标即可加入</div></div></div></div>`}
+
+      <div class="section-label"><h2>数学题</h2><span class="tiny">${mathQs.length} 题</span></div>
+      ${mathQs.length ? `
+        <div class="card" id="favMathList">
+          ${mathQs.map((q, i) => `
+            <div class="result-item">
+              <div class="grow">
+                <div class="wb-stem">${i + 1}. ${esc(prettyMath(q.stem))}</div>
+                ${q.fig ? `<div class="q-fig wb-fig">${q.fig}</div>` : ''}
+                <div class="wb-ans">${q.tag ? `<span class="q-tag">${esc(q.tag)}</span> ` : ''}答案：${esc(q.type === 'fill' ? (q.answers || [])[0] : q.answer)}</div>
+              </div>
+              <button class="star on" data-id="${q.id}" aria-label="取消收藏">${ICON.starFill}</button>
+            </div>`).join('')}
+        </div>
+        <div style="margin-top:12px"><button class="btn primary" id="favMathStart">练这些题</button></div>
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有收藏题目，做题时点右上角星标即可加入</div></div></div></div>`}
+    </section>
+  `);
+  view.querySelectorAll('#favList .star, #favMathList .star').forEach(b => {
+    b.addEventListener('click', () => {
+      toggleFavorite(b.dataset.id);
+      renderFavBook(backTo);
+    });
+  });
+  view.querySelector('#favStudy')?.addEventListener('click', () => { curSubjectId = 'en'; renderStudySetup('fav'); });
+  view.querySelector('#favDict')?.addEventListener('click', () => { curSubjectId = 'en'; renderDictateSetup('fav'); });
+  view.querySelector('#favMathStart')?.addEventListener('click', () => {
+    curSubjectId = 'math';
+    startMathQuiz(mathQs, '收藏题', { backTo: () => renderFavBook(backTo) });
+  });
+  show(view);
+}
+
+// ---------- 英语语法复习 ----------
+let grammarState = { topic: null, index: 0, chosen: null, results: [] };
+
+let grammarUnitFilter = '';
+
+function renderGrammarList() {
+  resetCleanups();
+  setTop('语法复习', '要点 + 练习', renderSubject);
+  const unitList = ['', ...new Set(grammarTopics.map(t => t.unit))];
+  const topics = grammarUnitFilter ? grammarTopics.filter(t => t.unit === grammarUnitFilter) : grammarTopics;
+  const view = el(`
+    <section class="view grammar-view">
+      <div class="pick-row">
+        <button class="pick-btn" id="grammarUnitPick">
+          <span class="pick-label">单元</span><span class="pick-value">${grammarUnitFilter || '全部'}</span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+      <div class="grammar-list">
+        ${topics.map(t => `
+          <button class="grammar-card" data-id="${t.id}">
+            <div class="grammar-card-top"><span class="grammar-unit">${esc(t.unit)}</span><span class="grammar-count">${t.quiz.length} 题</span></div>
+            <div class="grammar-title">${esc(t.title)}</div>
+            <div class="grammar-sub">${esc(t.points[0])}</div>
+          </button>`).join('')}
+        ${topics.length ? '' : '<div class="card"><div class="row"><div class="grow"><div class="meta">这个单元暂时没有语法点</div></div></div></div>'}
+      </div>
+    </section>
+  `);
+  view.querySelectorAll('.grammar-card').forEach(b => {
+    b.addEventListener('click', () => renderGrammarTopic(grammarTopics.find(t => t.id === b.dataset.id)));
+  });
+  view.querySelector('#grammarUnitPick').addEventListener('click', () => {
+    openPickSheet('选择单元', unitList.map(u => ({
+      label: u || '全部单元', desc: u ? `${grammarTopics.filter(t => t.unit === u).length} 个语法点` : `${grammarTopics.length} 个语法点`,
+      on: grammarUnitFilter === u,
+      onToggle: () => { grammarUnitFilter = u; },
+    })), { onClose: () => renderGrammarList() });
+  });
+  show(view);
+}
+
+function renderGrammarTopic(topic) {
+  resetCleanups();
+  if (!topic) return renderGrammarList();
+  setTop(topic.title, `语法复习 · ${topic.unit}`, renderGrammarList);
+  const view = el(`
+    <section class="view grammar-view">
+      <div class="card grammar-points">
+        <div class="section-label" style="margin-top:0"><h2>要点</h2></div>
+        <ul class="grammar-point-list">
+          ${topic.points.map(p => `<li>${esc(p)}</li>`).join('')}
+        </ul>
+      </div>
+      <button class="btn primary" id="grammarStart">开始练习这 ${topic.quiz.length} 题</button>
+    </section>
+  `);
+  view.querySelector('#grammarStart').addEventListener('click', () => {
+    grammarState = { topic, index: 0, chosen: null, results: [] };
+    renderGrammarQuiz();
+  });
+  show(view);
+}
+
+function renderGrammarQuiz() {
+  resetCleanups();
+  const gs = grammarState;
+  const topic = gs.topic;
+  if (!topic) return renderGrammarList();
+  if (gs.index >= topic.quiz.length) return renderGrammarResult();
+  const q = topic.quiz[gs.index];
+  const answered = gs.chosen !== null;
+  setTop(topic.title, `第 ${gs.index + 1}/${topic.quiz.length} 题`, () => renderGrammarTopic(topic));
+  const view = el(`
+    <section class="view grammar-view">
+      <div class="bar qd-bar"><i style="width:${Math.round((gs.index / topic.quiz.length) * 100)}%"></i></div>
+      <div class="grammar-stem">${esc(q.stem)}</div>
+      <div class="quiz-options" id="grammarOpts">
+        ${q.options.map((o, i) => {
+          const L = 'ABCD'[i];
+          let cls = '';
+          if (answered && L === q.answer) cls = 'right';
+          else if (answered && gs.chosen === L) cls = 'wrong';
+          return `<button class="quiz-opt ${cls}" data-opt="${L}" ${answered ? 'disabled' : ''}>
+            <span class="opt-letter">${L}</span><span class="opt-text">${esc(o)}</span>
+          </button>`;
+        }).join('')}
+      </div>
+      ${!answered ? `<div class="quiz-skip-row"><button class="text-btn" id="grammarJump">跳过</button></div>` : ''}
+      ${answered ? `
+        <div class="quiz-feedback ${gs.chosen === q.answer ? 'ok' : 'bad'}">
+          <div class="qf-mark">${gs.chosen === q.answer ? '✓ 答对了' : '✗ 答错了'} <span class="qf-answer">正确答案 ${q.answer}</span></div>
+          <div class="qf-explain">${esc(q.explain)}</div>
+        </div>
+        <div style="margin-top:16px"><button class="btn primary" id="grammarNext">${gs.index + 1 >= topic.quiz.length ? '看结果' : '下一题'}</button></div>
+      ` : ''}
+    </section>
+  `);
+  view.querySelectorAll('.quiz-opt').forEach(b => {
+    b.addEventListener('click', () => {
+      if (gs.chosen !== null) return;
+      gs.chosen = b.dataset.opt;
+      gs.results.push({ stem: q.stem, chosen: gs.chosen, answer: q.answer, correct: gs.chosen === q.answer, explain: q.explain });
+      renderGrammarQuiz();
+    });
+  });
+  view.querySelector('#grammarNext')?.addEventListener('click', () => {
+    gs.index += 1; gs.chosen = null; renderGrammarQuiz();
+  });
+  view.querySelector('#grammarJump')?.addEventListener('click', () => {
+    gs.index += 1; gs.chosen = null; renderGrammarQuiz();
+  });
+  show(view);
+}
+
+function renderGrammarResult() {
+  resetCleanups();
+  const gs = grammarState;
+  const topic = gs.topic;
+  const ok = gs.results.filter(r => r.correct).length;
+  const total = gs.results.length || 1;
+  const pct = Math.round((ok / total) * 100);
+  const wrong = gs.results.filter(r => !r.correct);
+  setTop('语法练习结果', topic ? topic.title : '', () => renderGrammarList());
+  const view = el(`
+    <section class="view">
+      <div class="score-hero">
+        <div class="pct">${pct}<span>%</span></div>
+        <div class="sub">答对 ${ok} · 答错 ${total - ok} · 共 ${total} 题</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="section-label"><h2>${wrong.length ? '错题与解析' : '全部正确'}</h2></div>
+      <div class="card">
+        ${wrong.length ? wrong.map(r => `<div class="result-item"><div class="grow"><div class="result-stem">${esc(r.stem)}</div><div class="ans">正确答案 ${r.answer} · 你选 ${r.chosen}</div><div class="wb-explain">${esc(r.explain)}</div></div></div>`).join('')
+          : '<div class="row"><div class="grow"><div class="name">全部答对，做得好。</div></div></div>'}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:22px">
+        <button class="btn primary" id="grammarAgain">再练一遍</button>
+        <button class="btn quiet" id="grammarBack">返回语法列表</button>
+      </div>
+    </section>
+  `);
+  view.querySelector('#grammarAgain').addEventListener('click', () => {
+    grammarState = { topic, index: 0, chosen: null, results: [] };
+    renderGrammarQuiz();
+  });
+  view.querySelector('#grammarBack').addEventListener('click', renderGrammarList);
+  show(view);
+}
+
+// ---------- 数学：章节 + 刷题 ----------
+function mathAllQuestions() {
+  // 给每道题一个稳定 id
+  return mathQuiz.flatMap(c => c.questions.map((q, i) => ({ ...q, id: `m${c.chapter}-q${i}`, chapter: c.chapter, chapterTitle: c.title })));
+}
+
+function mathProgress() {
+  const all = mathAllQuestions();
+  const done = all.filter(q => app.progress[q.id]?.stage >= STAGE.LEARNING).length;
+  const right = all.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
+  return { total: all.length, done, right };
+}
+
+function mathProgRight() {
+  return mathProgress().right;
+}
+
+const MATH_LEVELS = [
+  { level: 1, name: '基础', desc: '概念识别、直接求解' },
+  { level: 2, name: '常规', desc: '套公式一步计算' },
+  { level: 3, name: '进阶', desc: '两步推理、易错点' },
+  { level: 4, name: '挑战', desc: '综合应用、参数讨论' },
+];
+
+// 当前难度档（0 = 全部）
+function currentMathLevel() {
+  const v = Number(app.settings.mathLevel) || 0;
+  return v >= 0 && v <= 4 ? v : 0;
+}
+
+function mathWrongIds() {
+  return [...app.wrong].filter(id => id.startsWith('m'));
+}
+
+let mathSearchQuery = '';
+
+function renderMathSubject() {
+  resetCleanups();
+  refreshStats();
+  setTop('数学', '九年级上册 · 人教版（2024）', () => renderTab(app.tab === 'me' ? 'learn' : app.tab));
+  const p = mathProgress();
+  const allQ = mathAllQuestions();
+  const wrongIds = mathWrongIds();
+  const favIds = favIdsOf('math');
+  const lastChapter = Number(app.settings.mathLastChapter) || 0;
+  const lastChapterTitle = mathQuiz.find(c => c.chapter === lastChapter)?.title;
+  const TAGS = ['全部', '应用题', '几何', '新定义', '趣味', '数学史'];
+  let tag = '';
+  let level = currentMathLevel();
+
+  const view = el(`
+    <section class="view">
+      <div class="progress-head">
+        <div class="big">${p.right}<span>/${p.total} 题做对过</span></div>
+        <div class="right tiny">已做 ${p.done} 题</div>
+      </div>
+      <div class="bar" style="margin-top:12px"><i style="width:${p.total ? (p.right / p.total) * 100 : 0}%"></i></div>
+
+      <button class="btn primary math-main-cta" id="mathStart">${lastChapter ? `继续刷题 · 第 ${lastChapter} 章` : '开始刷题'}</button>
+      ${lastChapter ? `<div class="math-continue-meta">上次：${esc(lastChapterTitle || '')} · 可继续上次章节</div>` : ''}
+
+      <div class="section-label"><h2>练习</h2></div>
+      <div class="card">
+        <button class="row" id="subjectPaper">
+          <div class="unit-badge">${ICON.paper}</div>
+          <div class="grow"><div class="name">试卷模式</div><div class="meta">随机组卷，做完统一判分</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        ${wrongIds.length ? `
+        <button class="row" id="mathWrong">
+          <div class="unit-badge">✎</div>
+          <div class="grow"><div class="name">错题本 · ${wrongIds.length} 题</div><div class="meta">重做做错过的题</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>` : ''}
+        ${favIds.length ? `
+        <button class="row" id="mathFav">
+          <div class="unit-badge">★</div>
+          <div class="grow"><div class="name">收藏题 · ${favIds.length} 题</div><div class="meta">重做收藏的题</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>` : ''}
+      </div>
+
+      <div class="filter-panel" id="mathFilters">
+        <div class="pick-row">
+          <button class="pick-btn" id="pickLevel">
+            <span class="pick-label">难度</span><span class="pick-value" id="levelDesc">全部</span><span class="pick-chev">${ICON.chev}</span>
+          </button>
+          <button class="pick-btn" id="pickTag">
+            <span class="pick-label">题型</span><span class="pick-value" id="tagDesc">全部</span><span class="pick-chev">${ICON.chev}</span>
+          </button>
+        </div>
+        <div class="search-wrap">
+          <input class="search-input" id="mathSearch" placeholder="搜索题目 / 关键词" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+      </div>
+
+      <div class="section-label"><h2>章节</h2><span class="tiny" id="mathCount"></span></div>
+      <div class="card unit-list" id="mathChapters"></div>
+      <div id="mathSearchResults" hidden></div>
+    </section>
+  `);
+
+  const desc = view.querySelector('#levelDesc');
+  const tagDesc = view.querySelector('#tagDesc');
+  const count = view.querySelector('#mathCount');
+  const list = view.querySelector('#mathChapters');
+  const searchInput = view.querySelector('#mathSearch');
+  searchInput.value = mathSearchQuery;
+  const searchResults = view.querySelector('#mathSearchResults');
+  const filterPanel = view.querySelector('#mathFilters');
+
+  const stops = [{ level: 0, name: '全部' }, ...MATH_LEVELS];
+  function select(i) {
+    level = stops[i].level;
+    app.settings = saveSettings({ mathLevel: level });
+    paint();
+  }
+
+  // 点击弹出选择层（难度/题型）
+  function openPickList(title, options, currentValue, onPick) {
+    document.querySelector('.pick-sheet')?.remove();
+    const sheet = el(`
+      <div class="goal-sheet pick-sheet">
+        <div class="goal-sheet-inner">
+          <div class="goal-sheet-title">${esc(title)}</div>
+          <div class="pick-list">
+            ${options.map((o, i) => `<button class="pick-option ${o.value === currentValue ? 'on' : ''}" data-i="${i}">
+              <span class="pick-option-main"><span class="po-name">${esc(o.label)}</span>${o.desc ? `<span class="po-desc">${esc(o.desc)}</span>` : ''}</span>
+              ${o.value === currentValue ? '<span class="po-check">✓</span>' : ''}
+            </button>`).join('')}
+          </div>
+        </div>
+      </div>
+    `);
+    document.body.appendChild(sheet);
+    sheet.addEventListener('click', e => { if (e.target === sheet) sheet.remove(); });
+    sheet.querySelectorAll('.pick-option').forEach(b => {
+      b.addEventListener('click', () => { sheet.remove(); onPick(options[Number(b.dataset.i)].value); });
+    });
+  }
+
+  view.querySelector('#pickLevel').addEventListener('click', () => {
+    const idx = stops.findIndex(s => s.level === level);
+    openPickList('选择难度', stops.map((s, i) => ({
+      value: i, label: s.name, desc: s.level ? (MATH_LEVELS.find(l => l.level === s.level)?.desc || '') : '不限难度',
+    })), idx, (v) => select(v));
+  });
+  view.querySelector('#pickTag').addEventListener('click', () => {
+    openPickList('选择题型', TAGS.map(t => ({ value: t === '全部' ? '' : t, label: t })), tag, (v) => { tag = v; paint(); });
+  });
+
+  function paint() {
+    const idx = stops.findIndex(s => s.level === level);
+    desc.textContent = idx > 0 ? `难度 ${stops[idx].level} · ${stops[idx].name}` : '全部';
+    tagDesc.textContent = tag || '全部';
+
+    const filtered = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag));
+    count.textContent = `${mathQuiz.length} 章 · 共 ${filtered.length} 题`;
+    const startBtn = view.querySelector('#mathStart');
+    const activeLast = lastChapter && !tag && filtered.some(q => q.chapter === lastChapter);
+    if (startBtn) startBtn.textContent = activeLast ? `继续刷题 · 第 ${lastChapter} 章` : `开始刷题 · ${stops[idx].name}${tag ? ` · ${tag}` : ''}`;
+
+    list.innerHTML = '';
+    mathQuiz.forEach(c => {
+      const qs = filtered.filter(q => q.chapter === c.chapter);
+      const done = qs.filter(q => app.progress[q.id]?.stage >= STAGE.LEARNING).length;
+      const mastered = qs.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
+      const nChoice = qs.filter(q => (q.type || 'choice') === 'choice').length;
+      const nFill = qs.length - nChoice;
+      const meta = [nChoice ? `${nChoice} 选择` : '', nFill ? `${nFill} 填空` : ''].filter(Boolean).join(' · ');
+      const row = el(`
+        <button class="row unit-row">
+          <div class="unit-badge">${c.chapter}</div>
+          <div class="grow">
+            <div class="name">第 ${c.chapter} 章 ${esc(c.title)}</div>
+            <div class="meta">${meta} · 共 ${qs.length} 题</div>
+            <div class="bar"><i style="width:${qs.length ? (mastered / qs.length) * 100 : 0}%"></i></div>
+          </div>
+          <div class="unit-progress ${qs.length && mastered === qs.length ? 'done' : ''}">${qs.length ? (mastered === qs.length ? '全对' : `对 ${mastered}/${qs.length}`) : '—'}</div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      `);
+      if (qs.length) row.addEventListener('click', () => startMathQuiz(qs, `第 ${c.chapter} 章 · ${stops[idx].name}`, { chapter: c.chapter }));
+      else row.disabled = true;
+      list.appendChild(row);
+    });
+  }
+
+  // 主操作：优先继续上次章节，否则按当前难度随机刷一组
+  view.querySelector('#mathStart').addEventListener('click', () => {
+    const lvName = (stops.find(s => s.level === level) || stops[0]).name;
+    if (lastChapter && !tag) {
+      const qs = allQ.filter(q => q.chapter === lastChapter && (level === 0 || q.level === level));
+      if (qs.length) { startMathQuiz(qs, `第 ${lastChapter} 章 · ${lvName}`, { chapter: lastChapter }); return; }
+    }
+    const pool = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag));
+    const pick = shuffle(pool).slice(0, Math.min(10, pool.length));
+    if (!pick.length) { toast('这个条件下暂时没有题'); return; }
+    startMathQuiz(pick, `随机练习 · ${lvName}${tag ? ` · ${tag}` : ''}`, {});
+  });
+  // 错题本 / 收藏题 / 试卷
+  view.querySelector('#mathWrong')?.addEventListener('click', () => renderWrongBook(() => renderMathSubject()));
+  view.querySelector('#mathFav')?.addEventListener('click', () => renderFavBook(() => renderMathSubject()));
+  view.querySelector('#subjectPaper')?.addEventListener('click', () => renderTab('paper'));
+
+  // 搜索
+  searchInput.addEventListener('input', () => {
+    mathSearchQuery = searchInput.value;
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) {
+      searchResults.hidden = true;
+      filterPanel.hidden = false;
+      list.hidden = false;
+      count.parentElement.hidden = false;
+      return;
+    }
+    searchResults.hidden = false;
+    filterPanel.hidden = true;
+    list.hidden = true;
+    count.parentElement.hidden = true;
+    const hits = allQ.filter(it => [it.stem, it.tag || '', it.explain || '', ...(it.answers || []), ...(it.options || [])]
+      .join(' ').toLowerCase().includes(q));
+    if (!hits.length) { searchResults.innerHTML = '<div class="empty" style="padding:30px 0">没有找到相关题目</div>'; return; }
+    searchResults.innerHTML = `<div class="tiny" style="margin:12px 0 8px">找到 ${hits.length} 题</div><div class="card" id="mathHits"></div>`;
+    const box = searchResults.querySelector('#mathHits');
+    hits.forEach(it => {
+      const row = el(`<button class="row" style="text-align:left;width:100%"><div class="grow"><div class="name" style="font-weight:500;font-size:14px">${esc(prettyMath(it.stem))}</div><div class="meta">第 ${it.chapter} 章 · 难度 ${it.level}</div></div><div class="chev">${ICON.chev}</div></button>`);
+      row.addEventListener('click', () => startMathQuiz([it], `第 ${it.chapter} 章`, { chapter: it.chapter }));
+      box.appendChild(row);
+    });
+  });
+
+  paint();
+  show(view);
+  if (mathSearchQuery) searchInput.dispatchEvent(new Event('input'));
+}
+
+function startMathQuiz(questions, label, opt = {}) {
+  if (opt.chapter) app.settings = saveSettings({ mathLastChapter: opt.chapter });
+  app.mathQuiz = { list: shuffle(questions), index: 0, chosen: null, results: [], label, backTo: opt.backTo || renderMathSubject, wrongMode: !!opt.wrongMode, chapter: opt.chapter || 0 };
+  renderMathQuestion();
+}
+
+// 数学答案判分：宽容处理空格、全半角、正负号、分数/小数、大小写、常见等价写法
+function normalizeMathAnswer(x) {
+  return String(x)
+    .replace(/\s+/g, '')
+    .replace(/[（(]/g, '(').replace(/[）)]/g, ')')
+    .replace(/[，、；;]/g, ',')
+    .replace(/[−–—－]/g, '-')
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[ａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[Ａ-Ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/２/g, '2')
+    .replace(/²/g, '^2')
+    .replace(/\.0+$/, '')
+    .toLowerCase();
+}
+
+// 把 "x=2,3" / "x₁=2，x₂=3" / "2或3" / "{2,3}" 等写法拆成值列表
+function answerKeys(x) {
+  const n = normalizeMathAnswer(x);
+  const keys = [n];
+  // 去掉 x1= / x= 等前缀
+  const stripped = n.replace(/(x[12₁₂]?|y)=/g, '');
+  keys.push(stripped);
+  // 拆多答案
+  const parts = stripped.replace(/[{}]/g, '').split(/[,或和]/).filter(Boolean);
+  if (parts.length > 1) {
+    keys.push(parts.slice().sort().join(','));
+  }
+  keys.push(stripped.replace(/[{}]/g, ''));
+  // 去括号
+  keys.push(n.replace(/(x[12₁₂]?|y)=/g, '').replace(/[()]/g, ''));
+  return [...new Set(keys.filter(Boolean))];
+}
+
+function judgeMathFill(item, mine) {
+  const given = answerKeys(mine);
+  const accept = item.answers || [];
+  const acceptKeys = new Set();
+  accept.forEach(a => answerKeys(a).forEach(k => acceptKeys.add(k)));
+  // 也允许直接比较原始答案（数值等价）
+  const mineNorm = normalizeMathAnswer(mine);
+  if (given.some(k => acceptKeys.has(k))) return true;
+  // 纯数值比较（如 0.2 与 1/5? 暂时不处理，只比数值）
+  const mineNum = Number(mineNorm);
+  if (!Number.isNaN(mineNum)) {
+    for (const a of accept) {
+      const an = Number(normalizeMathAnswer(a));
+      if (!Number.isNaN(an) && Math.abs(an - mineNum) < 1e-9) return true;
+    }
+  }
+  return false;
+}
+
+function applyMathOutcome(item, isRight) {
+  const p = app.progress[item.id] || { stage: 0, streak: 0, ok: 0, bad: 0, dirs: {}, last: 0 };
+  p.stage = Math.max(p.stage, STAGE.LEARNING);
+  p.last = Date.now();
+  if (isRight) p.ok += 1; else p.bad += 1;
+  app.progress[item.id] = p;
+  saveProgressRecord(item.id, p);
+  if (isRight) { app.wrong.delete(item.id); undoWrong(item.id); }
+  else { app.wrong.add(item.id); addWrong(item.id); }
+  markMathDone(isRight);
+}
+
+function mathApplyResult(item, isRight, chosenText) {
+  const q = app.mathQuiz;
+  q.results.push({
+    id: item.id, stem: item.stem, chosen: chosenText,
+    answer: item.type === 'fill' ? item.answers[0] : item.answer,
+    correct: isRight, type: item.type,
+    explain: item.explain || '', tag: item.tag || '', fig: item.fig || '',
+    answers: item.type === 'fill' ? (item.answers || []) : [],
+    chapter: item.chapter || q.chapter || 0,
+  });
+  applyMathOutcome(item, isRight);
+}
+
+function renderMathQuestion() {
+  resetCleanups();
+  const q = app.mathQuiz;
+  if (q.index >= q.list.length) { renderMathResult(); return; }
+  const item = q.list[q.index];
+  const isFill = item.type === 'fill';
+  const isWord = isFill && item.tag === '应用题';
+  const answered = q.chosen !== null;
+  const correct = answered && (isFill ? q.chosen === '__right__' : q.chosen === item.answer);
+  setTop(q.wrongMode ? '错题重练' : q.label, `第 ${q.index + 1}/${q.list.length} 题`, () => q.backTo());
+
+  const view = el(`
+    <section class="view">
+      <div class="quiz-wrap">
+        <div class="bar qd-bar"><i style="width:${Math.round(((q.index + 1) / q.list.length) * 100)}%"></i></div>
+        <div class="quiz-tags">
+          <span class="quiz-tags-left">${q.wrongMode ? '<span class="q-tag wrong-mode-tag">错题复盘</span>' : ''}${item.tag ? `<span class="q-tag">${esc(item.tag)}</span>` : ''}</span>
+          <span class="quiz-tool-btns">
+            <button class="draft-open" id="openDraft">草稿纸</button>
+            <button class="star ${app.favs.has(item.id) ? 'on' : ''}" id="qFav" aria-label="收藏">${app.favs.has(item.id) ? ICON.starFill : ICON.star}</button>
+          </span>
+        </div>
+        <div class="quiz-stem">${esc(prettyMath(item.stem))}</div>
+        ${item.fig ? `<div class="q-fig">${item.fig}</div>` : ''}
+        ${isFill ? `
+          ${isWord ? `
+          <div class="work-block">
+            <div class="work-side">
+              <div class="work-label">解：</div>
+              ${!answered ? `<button class="work-expand" id="workExpand">全屏</button>` : ''}
+            </div>
+            <textarea class="work-input" id="workInput" rows="4" placeholder="写出解题过程：设未知数、列方程、求解……（过程不判分）" ${answered ? 'disabled' : ''}>${esc(q.work || '')}</textarea>
+          </div>` : ''}
+          <div class="fill-answer-line ${isWord ? 'word-answer-line' : ''}">
+            ${isWord ? `<span class="ans-prefix">答：</span>` : ''}
+            <input class="qd-input fill-input" id="fillInput" placeholder="${isWord ? '写出最终答案' : '输入答案'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" ${answered ? 'disabled' : ''}>
+            ${!answered ? `<button class="qd-submit" id="fillSubmit">提交</button>` : ''}
+          </div>
+          ${!answered ? `
+          <div class="fill-keys" id="fillKeys">
+            ${['²', '³', '√', '%', '/', '(', ')', '−', 'x'].map(k => `<button class="fill-key" type="button" data-k="${k}">${k}</button>`).join('')}
+          </div>` : ''}
+        ` : `
+        <div class="quiz-options" id="quizOptions">
+          ${item.options.map((o, i) => {
+            const L = 'ABCD'[i];
+            const isAns = L === item.answer;
+            const isChosen = answered && q.chosen === L;
+            let cls = '';
+            if (answered && isAns) cls = 'right';
+            else if (answered && isChosen) cls = 'wrong';
+            return `<button class="quiz-opt ${cls}" data-opt="${L}" ${answered ? 'disabled' : ''}>
+              <span class="opt-letter">${L}</span><span class="opt-text">${esc(o)}</span>
+            </button>`;
+          }).join('')}
+        </div>`}
+        ${!answered ? `
+          <div class="quiz-skip-row">
+            <button class="text-btn" id="quizJump">跳过</button>
+            <button class="text-btn" id="quizSkip">不会，看答案</button>
+          </div>` : ''}
+        ${answered ? `
+          ${isWord && q.work ? `<div class="work-saved"><b>你的解题过程</b><pre>${esc(q.work)}</pre></div>` : ''}
+          <div class="quiz-feedback ${correct ? 'ok' : 'bad'}">
+            <div class="qf-mark">${correct ? '✓ 答对了' : (q.chosen === '__skipped__' ? '看了答案' : '✗ 答错了')} <span class="qf-answer">正确答案 ${esc(isFill ? (item.answers || [])[0] : item.answer)}</span></div>
+            ${item.explain ? `<div class="qf-explain">${esc(prettyMath(item.explain))}</div>` : ''}
+          </div>
+          <div style="margin-top:16px">
+            <button class="btn primary" id="quizNext">${q.index + 1 >= q.list.length ? '看结果' : '下一题'}</button>
+          </div>
+        ` : ''}
+      </div>
+    </section>
+  `);
+
+  let input = null;
+  let workInput = null;
+  const autoGrow = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 480) + 'px'; };
+  const openDraft = () => openDraftPad(item, {
+    title: isWord ? '应用题 · 解答区' : '草稿纸',
+    startTab: isWord ? 'text' : 'draw',
+    hint: isWord ? '写解题过程；最终答案填在页面「答：」里' : '画图、列式都可以，草稿不判分',
+    getText: isWord ? () => (q.work || '') : null,
+    setText: isWord ? (v) => {
+      q.work = v;
+      const wi = view.querySelector('#workInput');
+      if (wi) { wi.value = v; autoGrow(wi); }
+    } : null,
+  });
+  view.querySelector('#openDraft')?.addEventListener('click', openDraft);
+  view.querySelector('#workExpand')?.addEventListener('click', openDraft);
+  if (isFill) {
+    input = view.querySelector('#fillInput');
+    workInput = view.querySelector('#workInput');
+    workInput?.addEventListener('input', () => autoGrow(workInput));
+    const submit = view.querySelector('#fillSubmit');
+    const doSubmit = () => {
+      if (q.chosen !== null) return;
+      if (workInput) q.work = workInput.value;
+      const mine = input.value.trim();
+      if (!mine) { toast('先写出答案吧'); return; }
+      const ok = judgeMathFill(item, mine);
+      q.chosen = ok ? '__right__' : mine;
+      mathApplyResult(item, ok, mine);
+      renderMathQuestion();
+    };
+    submit?.addEventListener('click', doSubmit);
+    input?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSubmit(); } });
+    // 快捷符号键：在光标处插入，方便输入 ² √ % 等
+    view.querySelectorAll('.fill-key').forEach(b => {
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => {
+        const k = b.dataset.k;
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? start;
+        input.value = input.value.slice(0, start) + k + input.value.slice(end);
+        const pos = start + k.length;
+        input.focus();
+        try { input.setSelectionRange(pos, pos); } catch {}
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+    if (answered) {
+      // 回显用户写的答案（跳过的题目不回显）
+      const shown = q.chosen === '__skipped__' ? '' : (q.results[q.results.length - 1]?.chosen || '');
+      input.value = shown;
+      input.classList.add(correct ? 'ok' : 'bad');
+    }
+  }
+
+  view.querySelectorAll('.quiz-opt').forEach(b => {
+    b.addEventListener('click', () => {
+      if (q.chosen !== null) return;
+      q.chosen = b.dataset.opt;
+      const isRight = q.chosen === item.answer;
+      mathApplyResult(item, isRight, q.chosen);
+      renderMathQuestion();
+    });
+  });
+  view.querySelector('#quizSkip')?.addEventListener('click', () => {
+    if (q.chosen !== null) return;
+    if (workInput) q.work = workInput.value;
+    q.chosen = '__skipped__';
+    mathApplyResult(item, false, '');
+    renderMathQuestion();
+  });
+  view.querySelector('#quizJump')?.addEventListener('click', () => {
+    if (q.chosen !== null) return;
+    q.index += 1;
+    q.chosen = null;
+    q.work = '';
+    renderMathQuestion();
+  });
+  view.querySelector('#qFav')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const on = toggleFavorite(item.id);
+    app.favs = loadFavorites();
+    const btn = e.currentTarget;
+    btn.classList.toggle('on', on);
+    btn.innerHTML = on ? ICON.starFill : ICON.star;
+    toast(on ? '已收藏这道题' : '已取消收藏');
+  });
+  const advanceMath = () => {
+    q.index += 1;
+    q.chosen = null;
+    q.work = '';
+    renderMathQuestion();
+  };
+  view.querySelector('#quizNext')?.addEventListener('click', advanceMath);
+  // 键盘：选择题按 A/B/C/D 直接选；答完按回车进下一题
+  const onKey = (e) => {
+    if (e.defaultPrevented) return; // 输入框自己的回车已处理
+    if (e.target instanceof Element && e.target.closest('input, textarea')) return;
+    if (e.key === 'Enter') {
+      if (q.chosen !== null) {
+        e.preventDefault();
+        advanceMath();
+      }
+      return;
+    }
+    if (q.chosen === null && !isFill) {
+      const k = e.key.length === 1 ? e.key.toUpperCase() : '';
+      if ('ABCD'.includes(k)) {
+        const btn = view.querySelector(`.quiz-opt[data-opt="${k}"]`);
+        if (btn) { e.preventDefault(); btn.click(); }
+      }
+    }
+  };
+  document.addEventListener('keydown', onKey);
+  app.cleanups.push(() => document.removeEventListener('keydown', onKey));
+
+  show(view);
+  if (workInput) autoGrow(workInput);
+  if (isFill && !answered) setTimeout(() => (workInput || input)?.focus(), 0);
+}
+
+function mathWrongItemHtml(r, i = -1) {
+  return `
+    <div class="result-item math-wrong-item">
+      <div class="grow">
+        <div class="result-stem">${i >= 0 ? `${i + 1}. ` : ''}${esc(prettyMath(r.stem))}</div>
+        ${r.fig ? `<div class="q-fig wb-fig">${r.fig}</div>` : ''}
+        ${r.tag ? `<div class="result-tag"><span class="q-tag">${esc(r.tag)}</span>${r.type === 'fill' ? '<span class="result-kind">填空</span>' : '<span class="result-kind">选择</span>'}</div>` : ''}
+        <div class="ans ${r.correct ? 'ok' : ''}">正确答案 ${esc(prettyMath(String(r.answer ?? '')))} · ${r.chosen ? (r.type === 'fill' ? `你的答案 ${esc(r.chosen)}` : `你选 ${esc(r.chosen)}`) : '看了答案'}</div>
+        ${r.explain ? `<div class="wb-explain">${esc(prettyMath(r.explain))}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+function renderMathResult() {
+  resetCleanups();
+  const q = app.mathQuiz;
+  const ok = q.results.filter(r => r.correct).length;
+  const total = q.results.length || 1;
+  const pct = Math.round((ok / total) * 100);
+  const wrong = q.results.filter(r => !r.correct);
+  setTop(q.wrongMode ? '错题复盘' : '结果', q.label, () => q.backTo());
+  const view = el(`
+    <section class="view">
+      <div class="score-hero">
+        <div class="pct">${pct}<span>%</span></div>
+        <div class="sub">答对 ${ok} · 答错 ${total - ok}</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="section-label"><h2>${wrong.length ? '错题与解析' : '全部正确'}</h2>${wrong.length ? `<span class="tiny">${wrong.length} 题</span>` : ''}</div>
+      <div class="card">
+        ${wrong.length ? wrong.map((r, i) => mathWrongItemHtml(r, i)).join('')
+          : '<div class="row"><div class="grow"><div class="name">这组题全对，做得好。</div></div></div>'}
+      </div>
+      <div class="math-result-actions">
+        ${wrong.length ? `<button class="btn primary" id="quizRetryWrong">只重做错题</button>` : ''}
+        <button class="btn ghost" id="quizAgain">再做一遍</button>
+        <button class="btn quiet" id="quizBack">返回</button>
+      </div>
+    </section>
+  `);
+  view.querySelector('#quizAgain').addEventListener('click', () => startMathQuiz(q.list, q.label, { chapter: q.chapter, backTo: q.backTo, wrongMode: q.wrongMode }));
+  view.querySelector('#quizRetryWrong')?.addEventListener('click', () => {
+    const ids = wrong.map(r => r.id);
+    const qs = mathAllQuestions().filter(x => ids.includes(x.id));
+    startMathQuiz(qs, q.label + ' · 错题', { chapter: q.chapter, backTo: q.backTo, wrongMode: true });
+  });
+  view.querySelector('#quizBack').addEventListener('click', () => q.backTo());
+  show(view);
+}
+
+// ---------- 科目页 ----------
+function renderSubject() {
+  curSubjectId = 'en';
+  resetCleanups();
+  refreshStats();
+  const sj = subject();
+  setTop(sj.name, `九年级上册 · ${sj.version}`, backToTab);
+
+  const known = learnedCount(allWords());
+  const total = allWords().length;
+  const wrongCount = wrongCountOf('en');
+  // 继续学习：优先错题本，其次还没学过的词
+  const unlearned = allWords().filter(w => masteryOf(w) < STAGE.LEARNING);
+  const nextUnit = curUnits().find(u => learnedCount(u.words) < u.words.length);
+
+  const view = el(`
+    <section class="view">
+      <div class="progress-head">
+        <div class="big">${known}<span>/${total} ${sj.wordLabel}</span></div>
+        <div class="right tiny">已学 ${Math.round((known / total) * 100)}%</div>
+      </div>
+      <div class="bar" style="margin-top:12px"><i style="width:${(known / total) * 100}%"></i></div>
+
+      ${unlearned.length && nextUnit ? `
+      <button class="continue-row" id="continue">
+        <div class="cr-mark">${ICON.book}</div>
+        <div class="grow">
+          <div class="cr-t">继续学习 · ${unitName(nextUnit.unit)}</div>
+          <div class="cr-s">${esc(nextUnit.title)} · 剩 ${unlearned.length} ${sj.wordLabel}</div>
+        </div>
+        <div class="chev">${ICON.chev}</div>
+      </button>` : ''}
+
+      <div class="mode-grid">
+        <button class="mode-card primary-mode" id="learn">
+          ${ICON.book.replace('<svg', '<svg class="ico"')}
+          <div><div class="mt">${sj.id === 'math' ? '学知识点' : '背单词'}</div><div class="ms">${unlearned.length} 个${sj.wordLabel}还没学完</div></div>
+        </button>
+        <button class="mode-card" id="dictate">
+          ${ICON.pen.replace('<svg', '<svg class="ico"')}
+          <div><div class="mt">默写</div><div class="ms">${sj.id === 'math' ? '看知识点写内容' : '看中文写英文'}</div></div>
+        </button>
+      </div>
+
+      <div class="section-label"><h2>练习工具</h2></div>
+      <div class="card">
+        <button class="row" id="subjectPaper">
+          <div class="unit-badge">${ICON.paper}</div>
+          <div class="grow"><div class="name">试卷模式</div><div class="meta">随机组卷，做完统一判分</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        ${wrongCount ? `
+        <button class="row" id="wrongQuick">
+          <div class="unit-badge">✎</div>
+          <div class="grow"><div class="name">错题本 · ${wrongCount} ${sj.wordLabel}</div><div class="meta">去默写这些总记错的</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>` : ''}
+        <button class="row" id="grammarEntry">
+          <div class="unit-badge">G</div>
+          <div class="grow"><div class="name">语法复习</div><div class="meta">${grammarTopics.length} 个语法点 · 要点 + 练习</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+
+      <div class="search-wrap">
+        <input class="search-input" id="searchInput" placeholder="${sj.searchPlaceholder}" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div id="unitSection">
+        <div class="section-label"><h2>${sj.id === 'math' ? '章' : '单元'}</h2><span class="tiny">${curUnits().length} 个${sj.id === 'math' ? '章' : '单元'}</span></div>
+        <div class="card unit-list" id="unitList"></div>
+      </div>
+      <div id="searchResults" hidden></div>
+    </section>
+  `);
+
+  const list = view.querySelector('#unitList');
+  curUnits().forEach(u => {
+    const k = learnedCount(u.words);
+    const done = k === u.words.length;
+    const row = el(`
+      <button class="row unit-row">
+        <div class="unit-badge">${u.unit}</div>
+        <div class="grow">
+          <div class="name">${sj.id === 'math' ? `第 ${u.unit} 章` : `Unit ${u.unit}`}</div>
+          <div class="meta">${esc(u.title)}</div>
+          <div class="bar"><i style="width:${(k / u.words.length) * 100}%"></i></div>
+        </div>
+        <div class="unit-progress ${done ? 'done' : ''}">${done ? '已完成' : `${k}/${u.words.length}`}</div>
+        <div class="chev">${ICON.chev}</div>
+      </button>
+    `);
+    row.addEventListener('click', () => renderWordList(u));
+    list.appendChild(row);
+  });
+
+  // 搜索
+  const searchInput = view.querySelector('#searchInput');
+  const searchResults = view.querySelector('#searchResults');
+  const unitSection = view.querySelector('#unitSection');
+  const paintSearch = () => {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) {
+      searchResults.hidden = true;
+      searchResults.innerHTML = '';
+      unitSection.hidden = false;
+      return;
+    }
+    unitSection.hidden = true;
+    searchResults.hidden = false;
+    const hits = allWords().filter(w => w.en.toLowerCase().includes(q) || w.cn.toLowerCase().includes(q));
+    if (!hits.length) {
+      searchResults.innerHTML = `<div class="empty" style="padding:30px 0">没找到匹配的${subject().wordLabel}</div>`;
+      return;
+    }
+    const box = el('<div class="card" id="srList"></div>');
+    hits.slice(0, 50).forEach(w => {
+      const row = el(`
+        <button class="word-row" style="width:100%;text-align:left">
+          <div class="grow">
+            <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
+            <div class="cn">${esc(w.cn)}</div>
+          </div>
+          ${masterDot(w)}
+        </button>
+      `);
+      row.addEventListener('click', () => renderWordDetail(w, curUnits().find(u => u.unit === w.unit)));
+      box.appendChild(row);
+    });
+    searchResults.innerHTML = `<div class="tiny" style="margin:12px 0 8px">找到 ${hits.length} 个${hits.length > 50 ? '（显示前 50 个）' : ''}</div>`;
+    searchResults.appendChild(box);
+  };
+  searchInput.addEventListener('input', paintSearch);
+
+  view.querySelector('#grammarEntry').addEventListener('click', () => renderGrammarList());
+  view.querySelector('#learn').addEventListener('click', () => renderStudySetup());
+  view.querySelector('#dictate').addEventListener('click', renderDictateSetup);
+  view.querySelector('#wrongQuick')?.addEventListener('click', renderWrongBook);
+  view.querySelector('#subjectPaper')?.addEventListener('click', () => renderTab('paper'));
+  view.querySelector('#continue')?.addEventListener('click', () => {
+    if (!nextUnit) return;
+    const left = nextUnit.words.filter(w => masteryOf(w) < STAGE.LEARNING);
+    startStudy(left, unitName(nextUnit.unit), renderSubject);
+  });
+  show(view);
+}
+
+// ---------- 学习报告 ----------
+const STAGE_META = [
+  { label: '未学', color: 'var(--ink-3)' },
+  { label: '学习中', color: 'var(--warn)' },
+  { label: '熟悉', color: '#4f8fb3' },
+  { label: '已掌握', color: 'var(--accent)' },
+];
+
+function renderStats() {
+  resetCleanups();
+  refreshStats();
+  setTop('学习报告', '', renderMe);
+
+  const enWords = SUBJECTS.en.units.flatMap(u => u.words);
+  const enKnown = learnedCount(enWords);
+  const enMastered = enWords.filter(w => masteryOf(w) === STAGE.MASTERED).length;
+  const mp = mathProgress();
+  const mathTotal = mp.total, mathDone = mp.done, mathRight = mp.right;
+  const days = loadRecentDays(7);
+  const maxDay = Math.max(1, ...days.map(d => d.learned + d.total + (d.math || 0)));
+  const today = loadToday();
+  const streak = loadStreak();
+  const acc = today.total ? Math.round((today.correct / today.total) * 100) : null;
+  const mathAcc = today.math ? Math.round((today.mathOk / today.math) * 100) : null;
+
+  const enPct = enWords.length ? Math.round((enKnown / enWords.length) * 100) : 0;
+  const mathPct = mathTotal ? Math.round((mathRight / mathTotal) * 100) : 0;
+
+  const view = el(`
+    <section class="view">
+      <div class="stats" style="margin-top:10px">
+        <div class="stat"><div class="num">${enKnown}</div><div class="lbl">英语已学</div></div>
+        <div class="stat"><div class="num">${mathRight}</div><div class="lbl">数学做对</div></div>
+        <div class="stat"><div class="num">${streak}</div><div class="lbl">连续天数</div></div>
+      </div>
+
+      <div class="section-label"><h2>英语</h2><span class="tiny">${enWords.length} 词</span></div>
+      <div class="card" style="padding:14px 16px 12px">
+        <div class="bar"><i style="width:${enPct}%"></i></div>
+        <div class="dist-legend">
+          <span>已学 <b>${enKnown}</b></span>
+          <span>已掌握 <b>${enMastered}</b></span>
+          <span>收藏 <b>${favCountOf('en')}</b></span>
+          <span>错题 <b>${wrongCountOf('en')}</b></span>
+        </div>
+      </div>
+
+      <div class="section-label"><h2>数学</h2><span class="tiny">${mathTotal} 题</span></div>
+      <div class="card" style="padding:14px 16px 12px">
+        <div class="bar"><i style="width:${mathPct}%"></i></div>
+        <div class="dist-legend">
+          <span>做过 <b>${mathDone}</b></span>
+          <span>做对过 <b>${mathRight}</b></span>
+          <span>错题 <b>${wrongCountOf('math')}</b></span>
+        </div>
+      </div>
+
+      <div class="section-label"><h2>近 7 天</h2><span class="tiny">${today.learned || today.dictated || today.math ? `今天：${today.learned ? `学 ${today.learned} ` : ''}${today.dictated ? `默写 ${today.dictated}${acc !== null ? `（${acc}%）` : ''} ` : ''}${today.math ? `数学 ${today.math} 题${mathAcc !== null ? `（${mathAcc}%）` : ''}` : ''}` : '今天还没有学习记录'}</span></div>
+      <div class="card week-chart" id="weekChart"></div>
+
+      <div class="section-label"><h2>快捷入口</h2></div>
+      <div class="card">
+        <button class="row" id="favEntry">
+          <div class="unit-badge">★</div>
+          <div class="grow"><div class="name">收藏夹</div><div class="meta">${[favCountOf('en') ? `英语 ${favCountOf('en')} 词` : '', favCountOf('math') ? `数学 ${favCountOf('math')} 题` : ''].filter(Boolean).join(' · ') || '还没有收藏'}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="wrongEntry2">
+          <div class="unit-badge">✎</div>
+          <div class="grow"><div class="name">错题本</div><div class="meta">${wrongCountOf('en') || wrongCountOf('math') ? `英语 ${wrongCountOf('en')} 词 · 数学 ${wrongCountOf('math')} 题` : '还没有错题'}</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+    </section>
+  `);
+
+  const chart = view.querySelector('#weekChart');
+  if (!days.some(d => d.learned + d.total + (d.math || 0) > 0)) {
+    chart.innerHTML = '<div class="empty" style="padding:44px 0">近 7 天还没有学习记录</div>';
+  } else {
+    days.forEach(d => {
+      const val = d.learned + d.total + (d.math || 0);
+      const h = Math.round((val / maxDay) * 100);
+      const col = document.createElement('div');
+      col.className = 'week-col';
+      col.innerHTML = `
+        <div class="week-num">${val || ''}</div>
+        <div class="week-track"><i style="height:${h}%"></i></div>
+        <div class="week-day">${d.label}</div>
+      `;
+      chart.appendChild(col);
+    });
+  }
+
+  view.querySelector('#favEntry').addEventListener('click', () => renderFavBook(() => renderStats()));
+  view.querySelector('#wrongEntry2').addEventListener('click', () => renderWrongBook(() => renderStats()));
+  show(view);
+}
+
+// ---------- 背单词：筛选 ----------
+function renderStudySetup(initialSource) {
+  curSubjectId = 'en';
+  resetCleanups();
+  refreshStats();
+  setTop(subject().id === 'math' ? '学知识点' : '背单词', '选择范围', renderSubject);
+
+  const src = typeof initialSource === 'string' ? initialSource : null;
+  const state = { source: src === 'fav' || src === 'wrong' ? src : 'unit', unit: null, only: 'unmastered' };
+  if (state.source === 'unit') state.unit = 1;
+
+  const view = el(`
+    <section class="view">
+      <div class="pick-row">
+        <button class="pick-btn" id="pickScope">
+          <span class="pick-label">范围</span><span class="pick-value" id="scopeValue"></span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+      <div class="pick-row" style="margin-top:8px">
+        <button class="pick-btn" id="pickOnly">
+          <span class="pick-label">要背</span><span class="pick-value" id="onlyValue"></span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+        <button class="pick-btn" id="pickSize">
+          <span class="pick-label">每组</span><span class="pick-value" id="sizeValue"></span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+      <div class="pick-row" style="margin-top:8px">
+        <button class="pick-btn" id="pickOrder">
+          <span class="pick-label">顺序</span><span class="pick-value" id="orderValue"></span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+
+      <div id="summary" class="tiny" style="margin-top:16px"></div>
+      <div style="margin-top:10px">
+        <button class="btn primary" id="start">${subject().id === 'math' ? '开始学知识点' : '开始背单词'}</button>
+      </div>
+    </section>
+  `);
+
+  const summary = view.querySelector('#summary');
+  const startBtn = view.querySelector('#start');
+  let groupSize = 0;
+
+  function rangeWords() {
+    if (state.source === 'fav') return allWords().filter(w => app.favs.has(w.id));
+    if (state.source === 'wrong') return allWords().filter(w => app.wrong.has(w.id));
+    if (state.source === 'unit' && state.unit) return curUnits().find(u => u.unit === state.unit).words;
+    return allWords();
+  }
+
+  function currentWords() {
+    const words = rangeWords();
+    if (state.only === 'unmastered') return words.filter(w => masteryOf(w) < STAGE.MASTERED);
+    if (state.only === 'new') return words.filter(w => masteryOf(w) === STAGE.NEW);
+    return words;
+  }
+
+  function paint() {
+    const srcLabel = state.source === 'fav' ? '收藏夹'
+      : state.source === 'wrong' ? '错题本'
+      : state.source === 'grade' ? '全部单元'
+      : unitName(state.unit);
+    view.querySelector('#scopeValue').textContent = srcLabel;
+    view.querySelector('#onlyValue').textContent = state.only === 'unmastered' ? '没掌握' : state.only === 'new' ? '没学过' : '全部';
+    view.querySelector('#sizeValue').textContent = groupSize === 0 ? '全部' : `${groupSize} 个`;
+    view.querySelector('#orderValue').textContent = app.settings.studyOrder === 'random' ? '随机' : '优先复习';
+    const filtered = currentWords();
+    const n = filtered.length;
+    const totalInRange = rangeWords().length;
+    summary.textContent = n
+      ? (state.only === 'unmastered'
+        ? `优先练未掌握内容 · ${n}/${totalInRange} ${subject().wordLabel}`
+        : state.only === 'new'
+          ? `只练没学过的内容 · ${n}/${totalInRange} ${subject().wordLabel}`
+          : `本次共 ${n} 个${subject().wordLabel}（含已掌握）`)
+      : (state.only === 'new' ? '当前范围没有未学内容' : '当前范围没有内容');
+    startBtn.disabled = n === 0;
+  }
+
+  view.querySelector('#pickScope').addEventListener('click', () => openStudyScopeSheet(state, paint));
+  view.querySelector('#pickOnly').addEventListener('click', () => {
+    openPickSheet('要背哪些', [
+      { label: '没掌握', desc: '优先复习还未掌握的词', on: state.only === 'unmastered', onToggle: () => { state.only = 'unmastered'; } },
+      { label: '全部', desc: '包含已掌握的词', on: state.only === 'all', onToggle: () => { state.only = 'all'; } },
+      { label: '没学过', desc: '只练新词', on: state.only === 'new', onToggle: () => { state.only = 'new'; } },
+    ], { onClose: () => paint() });
+  });
+  view.querySelector('#pickSize').addEventListener('click', () => {
+    openPickSheet('每组多少个', [
+      { label: '20 个', on: groupSize === 20, onToggle: () => { groupSize = 20; } },
+      { label: '40 个', on: groupSize === 40, onToggle: () => { groupSize = 40; } },
+      { label: '全部', on: groupSize === 0, onToggle: () => { groupSize = 0; } },
+    ], { onClose: () => paint() });
+  });
+  view.querySelector('#pickOrder').addEventListener('click', () => {
+    openPickSheet('学习顺序', [
+      { label: '优先复习未掌握', desc: '错题 → 学习中 → 熟悉 → 未学 → 已掌握', on: app.settings.studyOrder !== 'random', onToggle: () => { app.settings = saveSettings({ studyOrder: 'review' }); } },
+      { label: '随机', on: app.settings.studyOrder === 'random', onToggle: () => { app.settings = saveSettings({ studyOrder: 'random' }); } },
+    ], { onClose: () => paint() });
+  });
+
+  startBtn.addEventListener('click', () => {
+    const words = currentWords();
+    if (!words.length) { toast(state.source === 'wrong' ? '错题本是空的' : state.source === 'fav' ? '先收藏一些单词吧' : '当前范围没有单词'); return; }
+    const name = state.source === 'fav' ? '收藏夹'
+      : state.source === 'wrong' ? '错题本'
+      : state.source === 'unit' ? unitName(state.unit) : '全部单元';
+    startStudy(words, name, () => renderStudySetup(state.source === 'grade' ? null : state.source), groupSize);
+  });
+
+  paint();
+  show(view);
+}
+
+// ---------- 单词列表 ----------
+function masterDot(w) {
+  const m = masteryOf(w);
+  if (m === 0) return '';
+  return `<div class="dot-done ${m === STAGE.MASTERED ? 'mastered' : ''}" title="${['未学', '学习中', '熟悉', '已掌握'][m]}"></div>`;
+}
+
+function renderWordList(unit) {
+  resetCleanups();
+  refreshStats();
+  setTop(unitName(unit.unit), unit.title, renderSubject);
+
+  const view = el(`<section class="view"><div class="card" id="list" style="margin-top:8px"></div></section>`);
+  const list = view.querySelector('#list');
+  unit.words.forEach(w => {
+    const row = el(`
+      <div class="word-row">
+        <div class="grow">
+          <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
+          <div class="cn">${esc(w.cn)}</div>
+        </div>
+        ${masterDot(w)}
+        <button class="star ${app.favs.has(w.id) ? 'on' : ''}" aria-label="收藏">${app.favs.has(w.id) ? ICON.starFill : ICON.star}</button>
+      </div>
+    `);
+    row.querySelector('.star').addEventListener('click', e => {
+      e.stopPropagation();
+      const on = toggleFavorite(w.id);
+      app.favs = loadFavorites();
+      e.currentTarget.classList.toggle('on', on);
+      e.currentTarget.innerHTML = on ? ICON.starFill : ICON.star;
+    });
+    row.querySelector('.grow').addEventListener('click', () => renderWordDetail(w, unit));
+    list.appendChild(row);
+  });
+
+  const foot = el(`<div class="wordlist-foot"><button class="btn ghost" id="b1">背本单元</button><button class="btn primary" id="b2">默写本单元</button></div>`);
+  foot.querySelector('#b1').addEventListener('click', () => startStudy(unit.words, unitName(unit.unit), () => renderWordList(unit)));
+  foot.querySelector('#b2').addEventListener('click', () => startDictation(unit.words, unitName(unit.unit), 'en', () => renderWordList(unit)));
+  view.appendChild(foot);
+  show(view);
+}
+
+// ---------- 单词详情 ----------
+function renderWordDetail(w, unit) {
+  resetCleanups();
+  refreshStats();
+  setTop(subject().id === 'math' ? '知识点详情' : '单词详情', unitName(w.unit), () => renderWordList(unit));
+  const p = app.progress[w.id];
+  const m = masteryOf(w);
+  const statusText = [
+    '还没学过',
+    '学过，还没掌握',
+    `熟悉 · 默写对 ${p?.ok || 0} 次 / 错 ${p?.bad || 0} 次`,
+    '已掌握',
+  ][m];
+  const view = el(`
+    <section class="view detail-view">
+      <div class="detail-card">
+        <div class="detail-en-row">
+          <span class="detail-en">${esc(w.en)}</span>
+          <button class="speak" id="say">${ICON.sound}</button>
+        </div>
+        <div class="detail-ph">${esc(w.ph)}</div>
+        <div class="detail-cn">
+          ${cnParts(w).map(q => `<div class="detail-cn-line">${q.pos ? `<span class="pos">${esc(q.pos)}</span>` : ''}${esc(q.text)}</div>`).join('')}
+        </div>
+        ${w.ex ? `<div class="ex">${esc(w.ex)}<span class="ex-cn">${esc(w.exCn)}</span></div>` : ''}
+        <div class="detail-meta">
+          <span class="detail-status m${m}">${statusText}</span>
+          <button class="star ${app.favs.has(w.id) ? 'on' : ''}" id="fav" aria-label="收藏">${app.favs.has(w.id) ? ICON.starFill : ICON.star}</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:18px">
+        <button class="btn ghost" id="oneStudy">只看这个词</button>
+        <button class="btn primary" id="oneDict">默写这个词</button>
+      </div>
+    </section>
+  `);
+  view.querySelector('#say').addEventListener('click', () => speak(w.en));
+  view.querySelector('#fav').addEventListener('click', e => {
+    const on = toggleFavorite(w.id);
+    app.favs = loadFavorites();
+    e.currentTarget.classList.toggle('on', on);
+    e.currentTarget.innerHTML = on ? ICON.starFill : ICON.star;
+  });
+  view.querySelector('#oneStudy').addEventListener('click', () => startStudy([w], w.en, () => renderWordDetail(w, unit)));
+  view.querySelector('#oneDict').addEventListener('click', () => startDictation([w], w.en, 'en', () => renderWordDetail(w, unit)));
+  speakIfAuto(w.en);
+  show(view);
+}
+
+// ---------- 学习卡片 ----------
+function startStudy(words, label, backTo, size) {
+  curSubjectId = 'en';
+  let ordered = words;
+  if (app.settings.studyOrder !== 'random') {
+    const rank = w => {
+      if (app.wrong.has(w.id)) return 0;
+      const m = masteryOf(w);
+      if (m === STAGE.LEARNING) return 1;
+      if (m === STAGE.FAMILIAR) return 2;
+      if (m === STAGE.NEW) return 3;
+      return 4;
+    };
+    const buckets = [[], [], [], [], []];
+    words.forEach(w => buckets[rank(w)].push(w));
+    ordered = buckets.flatMap(b => shuffle(b));
+  } else {
+    ordered = shuffle(words);
+  }
+  const list = size && size > 0 ? ordered.slice(0, size) : ordered;
+  app.study = {
+    queue: list, total: words.length, index: 0, revealed: false, label,
+    count: list.length, backTo: backTo || renderSubject, again: 0, solved: 0,
+    remembered: 0, skipped: 0, busy: false,
+    backLabel: null,
+  };
+  persistStudy();
+  renderStudy();
+}
+
+// 把当前学习队列存下来，下次打开可以接着学
+function persistStudy() {
+  const s = app.study;
+  if (!s || s.backLabel === 'nostore') return;
+  const ids = s.queue.map(w => w.id);
+  saveStudyState({
+    ids, index: s.index, solved: s.solved, again: s.again,
+    remembered: s.remembered || 0, skipped: s.skipped || 0,
+    label: s.label, total: s.total, count: s.count,
+    // 回到哪里：只在能从固定入口重建的页面才存
+    back: s.backLabel || null,
+  });
+}
+
+// 从保存的状态恢复（词已经删或对不上就返回 null）
+function restoreStudy() {
+  const st = loadStudyState();
+  if (!st || !Array.isArray(st.ids) || !st.ids.length) return null;
+  const enAll = SUBJECTS.en.units.flatMap(u => u.words);
+  const idSet = new Set(enAll.map(w => w.id));
+  if (st.ids.some(id => !idSet.has(id))) return null;
+  const wmap = new Map(enAll.map(w => [w.id, w]));
+  const queue = st.ids.map(id => wmap.get(id)).filter(Boolean);
+  if (st.index >= queue.length) return null;
+  return {
+    queue, total: st.total || queue.length, index: st.index,
+    revealed: false, label: st.label || '上次学习', count: st.count || queue.length,
+    backTo: renderHome, again: st.again || 0, solved: st.solved || 0,
+    remembered: st.remembered || 0, skipped: st.skipped || 0, busy: false,
+    backLabel: st.back || null,
+  };
+}
+
+function continueStudy() {
+  curSubjectId = 'en';
+  const st = restoreStudy();
+  if (!st) { toast('没有上次的学习记录'); return; }
+  app.study = st;
+  renderStudy();
+}
+
+// 今日待学：未学过的优先（按单元顺序），其次没掌握的；返回要学的一小组
+function pickTodayWords(size) {
+  const enAll = SUBJECTS.en.units.flatMap(u => u.words);
+  const fresh = enAll.filter(w => masteryOf(w) === STAGE.NEW);
+  const weak = enAll.filter(w => masteryOf(w) === STAGE.LEARNING || masteryOf(w) === STAGE.FAMILIAR);
+  const pool = fresh.length ? [...fresh, ...weak.filter(w => app.wrong.has(w.id) || masteryOf(w) < STAGE.FAMILIAR)] : weak;
+  const uniq = [...new Map(pool.map(w => [w.id, w])).values()];
+  return { list: uniq.slice(0, size), hasFresh: fresh.length > 0, freshCount: fresh.length };
+}
+
+function renderStudy() {
+  curSubjectId = 'en';
+  resetCleanups();
+  const s = app.study;
+  if (!s || s.index >= s.queue.length) {
+    renderStudyDone();
+    return;
+  }
+  const w = s.queue[s.index];
+  s.busy = false;
+  const back = () => s.backTo();
+  setTop(s.label, '', back);
+
+  const done = Math.min(s.solved || 0, s.count);
+  const pct = Math.round((done / s.count) * 100);
+  const m = masteryOf(w);
+  const view = el(`
+    <section class="view no-scroll">
+      <div class="study-wrap">
+        <div class="study-meta">
+          <span>${s.index + 1} / ${s.queue.length}${m === STAGE.MASTERED ? ' · 已掌握' : ''}</span>
+          <span class="study-meta-right">
+            ${(s.history && s.history.length) ? `<button class="text-btn" id="undoBtn">撤销上一词</button>` : ''}
+            <button class="text-btn" id="studyJump">跳过</button>
+            <button class="star ${app.favs.has(w.id) ? 'on' : ''}" id="fav" aria-label="收藏">${app.favs.has(w.id) ? ICON.starFill : ICON.star}</button>
+          </span>
+        </div>
+        <div class="bar study-bar"><i style="width:${pct}%"></i></div>
+        <div class="card-stage">
+          <div class="word-card" id="stage"></div>
+        </div>
+        <div class="study-actions" id="actions"></div>
+      </div>
+    </section>
+  `);
+  const stage = view.querySelector('#stage');
+  const actions = view.querySelector('#actions');
+  if (!s.history) s.history = [];
+
+  const isMath = subject().id === 'math';
+  const paint = () => {
+    stage.innerHTML = isMath ? `
+      <div class="en-row" id="enRow">
+        <span class="en math-term">${esc(w.en)}</span>
+      </div>
+      ${s.revealed ? `
+        <div class="reveal">
+          <div class="cn-line math-body">${esc(w.cn)}</div>
+        </div>` : `<div class="tap-hint">轻触卡片查看内容</div>`}
+    ` : `
+      <div class="en-row" id="enRow">
+        <span class="en">${esc(w.en)}</span>
+        <button class="speak" aria-label="发音">${ICON.sound}</button>
+      </div>
+      <div class="ph">${esc(w.ph)}</div>
+      ${s.revealed ? `
+        <div class="reveal">
+          ${cnParts(w).map(q => `<div class="cn-line">${q.pos ? `<span class="pos">${esc(q.pos)}</span>` : ''}${esc(q.text)}</div>`).join('')}
+          ${w.ex ? `<div class="ex">${esc(w.ex)}<span class="ex-cn">${esc(w.exCn)}</span></div>` : ''}
+        </div>` : `<div class="tap-hint">轻触卡片查看释义</div>`}
+    `;
+    actions.innerHTML = '';
+    const speakBtn = stage.querySelector('.speak');
+    if (speakBtn) speakBtn.addEventListener('click', e => { e.stopPropagation(); speak(w.en); });
+    if (!s.revealed) {
+      const b = el(`<button class="btn primary" id="reveal">${isMath ? '显示内容' : '显示释义'}</button>`);
+      b.addEventListener('click', () => { s.revealed = true; paint(); });
+      actions.appendChild(b);
+    } else {
+      const skip = el(`<button class="btn ghost" id="skip">还不熟</button>`);
+      skip.addEventListener('click', () => next(false, true));
+      const ok = el(`<button class="btn primary" id="ok">记住了</button>`);
+      ok.addEventListener('click', () => next(true));
+      [skip, ok].forEach(b => b.addEventListener('click', () => { b.disabled = true; }));
+      actions.appendChild(skip);
+      actions.appendChild(ok);
+    }
+  };
+
+  function next(mastered, again) {
+    if (s.busy) return;
+    s.busy = true;
+    const prevRec = snapshotRecord(w.id);
+    const wasWrong = app.wrong.has(w.id);
+    if (mastered) { markLearned(w.id, 'en'); s.remembered = (s.remembered || 0) + 1; }
+    else if (again) { markWeak(w.id); s.skipped = (s.skipped || 0) + 1; }
+    app.progress = loadProgress();
+    app.wrong = new Set(loadWrong());
+    (s.history || (s.history = [])).push({ id: w.id, wasWrong, prevRec, index: s.index, solved: s.solved });
+    if (s.history.length > 30) s.history.shift();
+    // 还不熟的词在本组末尾再出现一次（最多重排一轮，避免死循环）
+    if (again && s.again < s.count) {
+      s.queue.push(w);
+      s.again += 1;
+    }
+    s.index += 1;
+    s.solved = (s.solved || 0) + 1;
+    s.revealed = false;
+    persistStudy();
+    renderStudy();
+  }
+
+  view.querySelector('#undoBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    undoLastStudy();
+  });
+  view.querySelector('#studyJump')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (s.busy) return;
+    s.busy = true;
+    s.index += 1;
+    s.revealed = false;
+    persistStudy();
+    renderStudy();
+  });
+  stage.addEventListener('click', () => {
+    if (!s.revealed) { s.revealed = true; paint(); }
+  });
+  view.querySelector('#fav').addEventListener('click', e => {
+    e.stopPropagation();
+    const on = toggleFavorite(w.id);
+    app.favs = loadFavorites();
+    e.currentTarget.classList.toggle('on', on);
+    e.currentTarget.innerHTML = on ? ICON.starFill : ICON.star;
+    toast(on ? '已加入收藏夹' : '已移出收藏夹');
+  });
+  // 键盘：空格/回车翻面，左键/1 还不熟，右键/2 记住了
+  const onKey = e => {
+    if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('input, textarea, button'))) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!s.revealed) { s.revealed = true; paint(); }
+      else if (e.key === ' ') next(true);
+    } else if (s.revealed && (e.key === 'ArrowLeft' || e.key === '1')) {
+      e.preventDefault();
+      next(false, true);
+    } else if (s.revealed && (e.key === 'ArrowRight' || e.key === '2')) {
+      e.preventDefault();
+      next(true);
+    }
+  };
+  document.addEventListener('keydown', onKey);
+  app.cleanups.push(() => document.removeEventListener('keydown', onKey));
+  paint();
+  speakIfAuto(w.en);
+  show(view, { noScroll: true });
+}
+
+function undoLastStudy() {
+  const s = app.study;
+  if (!s || !s.history || !s.history.length) return;
+  const last = s.history.pop();
+  restoreRecord(last.id, last.prevRec);
+  if (!last.wasWrong) undoWrong(last.id);
+  undoDailyLearned(last.id);
+  app.progress = loadProgress();
+  app.wrong = new Set(loadWrong());
+  // 如果这个词被 push 回队列末尾（还不熟重排），把它从尾部去掉
+  const tail = s.queue[s.queue.length - 1];
+  if (last.index !== s.queue.length - 1 && tail && tail.id === last.id) s.queue.pop();
+  s.index = last.index;
+  s.solved = last.solved;
+  s.revealed = false;
+  persistStudy();
+  renderStudy();
+}
+
+function renderStudyDone() {
+  resetCleanups();
+  clearStudyState();
+  const back = app.study ? app.study.backTo : renderSubject;
+  setTop('本组完成', app.study ? app.study.label : '', back);
+  const sst = app.study;
+  const rem = sst ? (sst.remembered || 0) : 0;
+  const skp = sst ? (sst.skipped || 0) : 0;
+  const view = el(`
+    <section class="view">
+      <div class="empty" style="padding-top:70px">
+        <div class="big">这一组学完了</div>
+        <div>记住了 ${rem} 个${skp ? `，还不熟 ${skp} 次` : ''}</div>
+        <div class="study-done-line">已学 ${learnedCount(allWords())} / ${allWords().length} 词</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
+        <button class="btn primary" id="again">再学一组</button>
+        <button class="btn ghost" id="dict">去默写</button>
+        <button class="btn quiet" id="back">返回</button>
+      </div>
+    </section>
+  `);
+  const raw = app.study ? app.study.queue : allWords();
+  const words = [...new Map(raw.map(w => [w.id, w])).values()];
+  view.querySelector('#again').addEventListener('click', () => startStudy(words, app.study.label, app.study.backTo));
+  view.querySelector('#dict').addEventListener('click', () => startDictation(words, app.study.label, 'en', back));
+  view.querySelector('#back').addEventListener('click', () => back());
+  show(view);
+}
+
+// ---------- 默写：选题与筛选 ----------
+function normalize(s) {
+  return s.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
+}
+
+function normalizeCn(s) {
+  return s.replace(/[\s，。；、/／,.;（）()]/g, '').toLowerCase().replace(/v\.?/g, '').replace(/adj\.?|adv\.?|n\.?|prep\.?|pron\.?|phr\.?/g, '');
+}
+
+// 中文释义可能是「a；b；c」，用户写出其中任意一个义项即算对
+function cnAlternatives(cn) {
+  return cn.split(/[；;]/).map(x => x.replace(/^(adj|adv|n|v|prep|pron|phr)\.\s*/i, '').trim()).filter(Boolean);
+}
+
+function judgeWord(w, mine, mode) {
+  if (!mine.trim()) return false;
+  if (mode === 'en') return normalize(mine) === normalize(w.en);
+  const given = normalizeCn(mine);
+  if (!given) return false;
+  const alts = cnAlternatives(w.cn).map(normalizeCn);
+  return alts.some(a => a && (given === a || (given.length >= 2 && (given.includes(a) || a.includes(given)))));
+}
+
+// 科学选词：错题本 > 学习中(1) > 熟悉(2) > 已掌握(3) > 未学(0)，
+// 同优先级内随机；已掌握的排在未学前面（保持轮转复习）
+function pickDictateBatch(words, size) {
+  const rank = w => {
+    if (app.wrong.has(w.id)) return 0;
+    const stage = masteryOf(w);
+    if (stage === STAGE.LEARNING) return 1;
+    if (stage === STAGE.FAMILIAR) return 2;
+    if (stage === STAGE.MASTERED) return 3;
+    return 4;
+  };
+  const buckets = [[], [], [], [], []];
+  words.forEach(w => buckets[rank(w)].push(w));
+  const out = [];
+  for (const b of buckets) {
+    if (out.length >= size) break;
+    // 同优先级内随机，避免总从同一个单元开头按顺序出
+    out.push(...shuffle(b).slice(0, size - out.length));
+  }
+  return shuffle(out);
+}
+
+// 剩余池：优先已学过的词里还没掌握的（阶段 1/2 + 错题本），
+// 全部掌握后循环已掌握的词；没有已学过的词时才退回全部单词
+function buildDictationPool(words, size) {
+  const learned = words.filter(w => masteryOf(w) >= STAGE.LEARNING);
+  const pool = learned.length ? learned : words;
+  const weak = pool.filter(w => app.wrong.has(w.id) || masteryOf(w) < STAGE.MASTERED);
+  const fresh = weak.length ? weak : pool;
+  const batch = pickDictateBatch(fresh, size);
+  return { list: batch, pool: fresh, size, learnedOnly: learned.length > 0 };
+}
+
+function renderDictateSetup(initialSource) {
+  curSubjectId = 'en';
+  resetCleanups();
+  refreshStats();
+  setTop('默写', '一次一小批，逐题核对', renderSubject);
+
+  const src = typeof initialSource === 'string' ? initialSource : null;
+  const isMath = subject().id === 'math';
+  const state = { source: src === 'fav' || src === 'wrong' ? src : 'unit', unit: null, mode: isMath ? 'en' : (app.settings.dictateMode || 'mix'), size: app.settings.dictateBatch ?? 10 };
+  if (state.source === 'unit') state.unit = 1;
+
+  const view = el(`
+    <section class="view">
+      <div class="pick-row">
+        <button class="pick-btn" id="pickScope">
+          <span class="pick-label">范围</span><span class="pick-value" id="scopeValue"></span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+      <div class="pick-row" style="margin-top:8px">
+        ${isMath ? '' : `
+        <button class="pick-btn" id="pickMode">
+          <span class="pick-label">题型</span><span class="pick-value" id="modeValue"></span><span class="pick-chev">${ICON.chev}</span>
+        </button>`}
+        <button class="pick-btn" id="pickSize">
+          <span class="pick-label">每批</span><span class="pick-value" id="sizeValue"></span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+
+      <div id="summary" class="tiny" style="margin-top:16px"></div>
+      <div style="margin-top:10px">
+        <button class="btn primary" id="start">开始默写</button>
+      </div>
+    </section>
+  `);
+
+  const summary = view.querySelector('#summary');
+  const startBtn = view.querySelector('#start');
+
+  function currentWords() {
+    if (state.source === 'fav') return allWords().filter(w => app.favs.has(w.id));
+    if (state.source === 'wrong') return allWords().filter(w => app.wrong.has(w.id));
+    if (state.source === 'unit' && state.unit) return curUnits().find(u => u.unit === state.unit).words;
+    return allWords();
+  }
+
+  function paint() {
+    const srcLabel = state.source === 'fav' ? '收藏夹'
+      : state.source === 'wrong' ? '错题本'
+      : state.source === 'grade' ? '全部单元'
+      : unitName(state.unit);
+    view.querySelector('#scopeValue').textContent = srcLabel;
+    if (!isMath) view.querySelector('#modeValue').textContent = state.mode === 'mix' ? '混合' : state.mode === 'en' ? '看中文写英文' : '看英文写中文';
+    view.querySelector('#sizeValue').textContent = state.size === 0 ? '全部' : `${state.size} 题`;
+    const words = currentWords();
+    const n = words.length;
+    if (!n) {
+      summary.textContent = '当前范围没有单词';
+      startBtn.disabled = true;
+      return;
+    }
+    const learned = words.filter(w => masteryOf(w) >= STAGE.LEARNING).length;
+    if (state.size === 0) {
+      summary.textContent = `本次共 ${n} 个单词（错题和未掌握优先，混合练习）`;
+      startBtn.disabled = false;
+      return;
+    }
+    const { list } = buildDictationPool(words, state.size);
+    if (!learned) {
+      summary.textContent = `范围内 ${n} 词还没背过，默写会直接从全部词里出 ${list.length} 题；建议先去背单词`;
+      startBtn.disabled = list.length === 0;
+      return;
+    }
+    const weak = words.length - learned;
+    const modeText = isMath ? '' : (state.mode === 'en' ? ' · 看中文写英文' : state.mode === 'cn' ? ' · 看英文写中文' : ' · 混合');
+    summary.textContent = `本次出 ${list.length} 题${modeText} · 已学 ${learned} 词${weak ? `（优先出还没掌握的）` : ''}`;
+    startBtn.disabled = list.length === 0;
+  }
+
+  view.querySelector('#pickScope').addEventListener('click', () => openStudyScopeSheet(state, paint));
+  view.querySelector('#pickMode')?.addEventListener('click', () => {
+    openPickSheet('选择题型', [
+      { label: '混合', desc: '中→英与英→中混合出现', on: state.mode === 'mix', onToggle: () => { state.mode = 'mix'; app.settings = saveSettings({ dictateMode: 'mix' }); } },
+      { label: '看中文写英文', desc: '中 → 英', on: state.mode === 'en', onToggle: () => { state.mode = 'en'; app.settings = saveSettings({ dictateMode: 'en' }); } },
+      { label: '看英文写中文', desc: '英 → 中', on: state.mode === 'cn', onToggle: () => { state.mode = 'cn'; app.settings = saveSettings({ dictateMode: 'cn' }); } },
+    ], { onClose: () => paint() });
+  });
+  view.querySelector('#pickSize').addEventListener('click', () => {
+    openPickSheet('每批题量', [
+      { label: '5 题', on: state.size === 5, onToggle: () => { state.size = 5; app.settings = saveSettings({ dictateBatch: 5 }); } },
+      { label: '10 题', on: state.size === 10, onToggle: () => { state.size = 10; app.settings = saveSettings({ dictateBatch: 10 }); } },
+      { label: '20 题', on: state.size === 20, onToggle: () => { state.size = 20; app.settings = saveSettings({ dictateBatch: 20 }); } },
+      { label: '全部', on: state.size === 0, onToggle: () => { state.size = 0; app.settings = saveSettings({ dictateBatch: 0 }); } },
+    ], { onClose: () => paint() });
+  });
+
+  startBtn.addEventListener('click', () => {
+    const words = currentWords();
+    if (!words.length) { toast(state.source === 'wrong' ? '错题本是空的' : '先收藏一些单词吧'); return; }
+    const name = state.source === 'fav' ? '收藏夹'
+      : state.source === 'wrong' ? '错题本'
+      : state.source === 'unit' ? unitName(state.unit) : '全部单元';
+    const { list } = state.size === 0
+      ? { list: pickDictateBatch(words, words.length) }
+      : buildDictationPool(words, state.size);
+    const size = state.size === 0 ? 0 : state.size;
+    const dirs = assignDirs(list, state.mode);
+    startDictationBatch(list, words, name, state.mode, () => renderDictateSetup(src), size, state.size === 0, dirs);
+  });
+
+  paint();
+  show(view);
+}
+
+// ---------- 默写：逐题作答 ----------
+function startDictationBatch(list, scope, label2, mode, backTo, batchSize, allMode, fixedDirs = null) {
+  app.dictation = {
+    list, dirs: fixedDirs || assignDirs(list, mode),
+    scope, label: label2, mode,
+    index: 0, phase: 'ask', // ask | feedback
+    mine: '', results: [],
+    batchSize: batchSize || 0, allMode: !!allMode,
+    backTo: backTo || (() => renderDictateSetup()),
+  };
+  renderDictation();
+}
+
+// 兼容旧入口（单词详情 / 结果页「再练错词」等直接传词列表）；fixedDirs 可保留原题方向
+function startDictation(words, label2, mode = 'en', backTo, fixedDirs = null) {
+  curSubjectId = 'en';
+  startDictationBatch(shuffle(words), words, label2, mode, backTo, 0, true, fixedDirs);
+}
+
+// 为一批词分配方向：mode=en/cn 全部同向；mix 时约 60% 中→英、40% 英→中，且两向都出现
+function assignDirs(list, mode) {
+  if (mode === 'en' || mode === 'cn') return list.map(() => mode);
+  const dirs = list.map(() => (Math.random() < 0.6 ? 'en' : 'cn'));
+  if (list.length >= 2 && !dirs.includes('en')) dirs[0] = 'en';
+  if (list.length >= 2 && !dirs.includes('cn')) dirs[dirs.length - 1] = 'cn';
+  return dirs;
+}
+
+function renderDictation() {
+  curSubjectId = 'en';
+  resetCleanups();
+  const d = app.dictation;
+  if (d.index >= d.list.length) {
+    renderResult(d.results, d.label, d.mode, d.backTo, d.scope, d.batchSize, d.allMode);
+    return;
+  }
+  const w = d.list[d.index];
+  const toEn = d.dirs[d.index] === 'en';
+  const asking = d.phase === 'ask';
+  const pct = Math.round((d.index / d.list.length) * 100);
+  const dictLabel = subject().id === 'math' ? '看点写名' : (toEn ? '中→英' : '英→中');
+  setTop(d.label, `${dictLabel} · 第 ${d.index + 1}/${d.list.length} 题`, () => d.backTo());
+
+  const promptHtml = toEn
+    ? `<div class="qd-prompt">${w.pos ? `<span class="pos-tag">${esc(w.pos)}</span>` : ''}${esc(w.cn)}</div>`
+    : `<div class="qd-prompt en">${esc(w.en)}</div>`;
+
+  const view = el(`
+    <section class="view no-scroll ${toEn ? '' : 'qd-cn'}">
+      <div class="qd-wrap">
+        <div class="bar qd-bar"><i style="width:${pct}%"></i></div>
+        <div class="qd-card">
+          <div class="qd-meta">
+            <span>${d.index + 1} / ${d.list.length}</span>
+            <button class="star ${app.favs.has(w.id) ? 'on' : ''}" id="fav" aria-label="收藏">${app.favs.has(w.id) ? ICON.starFill : ICON.star}</button>
+          </div>
+          <div class="qd-body">
+            ${promptHtml}
+            ${toEn ? '' : `<button class="speak" id="say" aria-label="发音">${ICON.sound}</button>`}
+            <div class="qd-answer-line">
+              <input class="qd-input" id="qdInput" placeholder="${subject().id === 'math' ? '写出知识点名' : (toEn ? '写出英文' : '写出中文')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+              <button class="qd-submit" id="qdSubmit">${asking ? '提交' : '下一题'}</button>
+            </div>
+            <div class="qd-feedback" id="feedback"></div>
+          </div>
+        </div>
+        <div class="qd-foot">
+          ${asking ? `<button class="btn quiet" id="jump">跳过</button><button class="btn quiet" id="skip">不会，看答案</button>` : `<span></span>`}
+          <button class="btn quiet" id="quit">退出</button>
+        </div>
+      </div>
+    </section>
+  `);
+  const input = view.querySelector('#qdInput');
+  const submitBtn = view.querySelector('#qdSubmit');
+  const feedback = view.querySelector('#feedback');
+
+  const finishOrNext = () => {
+    if (d.phase === 'ask') {
+      // 提交答案
+      const mine = input.value;
+      const dir = d.dirs[d.index];
+      const correct = judgeWord(w, mine, dir);
+      d.mine = mine;
+      d.results.push({ w, mine, correct, dir });
+      markDictation(w.id, correct, dir);
+      app.progress = loadProgress();
+      app.wrong = new Set(loadWrong());
+      d.phase = 'feedback';
+      renderDictation();
+      return;
+    }
+    d.phase = 'ask';
+    d.mine = '';
+    d.index += 1;
+    renderDictation();
+  };
+
+  submitBtn.addEventListener('click', finishOrNext);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finishOrNext();
+    }
+  });
+  view.querySelector('#skip')?.addEventListener('click', () => {
+    const mine = input.value;
+    d.mine = mine;
+    d.results.push({ w, mine, correct: false, skipped: true, dir: d.dirs[d.index] });
+    markDictation(w.id, false, d.dirs[d.index]);
+    app.progress = loadProgress();
+    app.wrong = new Set(loadWrong());
+    d.phase = 'feedback';
+    renderDictation();
+  });
+  view.querySelector('#jump')?.addEventListener('click', () => {
+    d.phase = 'ask';
+    d.mine = '';
+    d.index += 1;
+    renderDictation();
+  });
+  view.querySelector('#quit').addEventListener('click', () => {
+    if (!window.confirm('退出本次默写？已做的题会保留成绩')) return;
+    d.backTo();
+  });
+  view.querySelector('#say')?.addEventListener('click', () => speak(w.en));
+  view.querySelector('#fav').addEventListener('click', e => {
+    const on = toggleFavorite(w.id);
+    app.favs = loadFavorites();
+    e.currentTarget.classList.toggle('on', on);
+    e.currentTarget.innerHTML = on ? ICON.starFill : ICON.star;
+    toast(on ? '已加入收藏夹' : '已移出收藏夹');
+  });
+
+  if (d.phase === 'feedback') {
+    const r = d.results[d.results.length - 1];
+    const toEnNow = (r.dir || d.dirs[d.index]) === 'en';
+    feedback.innerHTML = `
+      <div class="fb ${r.correct ? 'ok' : 'bad'}">
+        <span class="fb-mark">${r.correct ? '✓ 正确' : (r.skipped ? '看了答案' : '✗ 写错了')}</span>
+        ${toEnNow ? '' : `<span class="fb-answer">${esc(w.en)}</span>`}
+      </div>
+      <div class="fb-answer-line">
+        <span class="fb-label">答案</span>
+        <span class="fb-answer ${toEnNow ? 'en' : ''}">${toEnNow ? esc(w.en) : esc(w.cn)}</span>
+        ${w.ph ? `<span class="fb-ph">${esc(w.ph)}</span>` : ''}
+        <button class="speak" id="fbSpeak" aria-label="发音">${ICON.sound}</button>
+      </div>
+      ${toEnNow && r.mine.trim() ? `<div class="fb-mine">你写的是：${esc(r.mine)}</div>` : ''}
+    `;
+    feedback.querySelector('#fbSpeak')?.addEventListener('click', () => speak(w.en));
+    input.disabled = true;
+    input.value = r.mine;
+    input.classList.add(r.correct ? 'ok' : 'bad');
+    submitBtn.textContent = '下一题';
+    submitBtn.classList.add('go');
+    // 反馈时按回车/空格也能进下一题
+    const onFbKey = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); finishOrNext(); }
+    };
+    document.addEventListener('keydown', onFbKey);
+    app.cleanups.push(() => document.removeEventListener('keydown', onFbKey));
+    submitBtn.focus();
+  } else {
+    input.value = d.mine || '';
+    input.focus();
+  }
+
+  show(view, { noScroll: true });
+  if (d.phase === 'ask') {
+    // 自动聚焦需在 DOM 插入后
+    setTimeout(() => input.focus(), 0);
+  }
+}
+
+// ---------- 默写：结果 ----------
+function renderResult(results, name, mode, backTo = renderDictateSetup, scope = null, batchSize = 0, allMode = false) {
+  curSubjectId = 'en';
+  resetCleanups();
+  const total = results.length || 1;
+  const ok = results.filter(r => r.correct).length;
+  const pct = Math.round((ok / total) * 100);
+  const wrong = results.filter(r => !r.correct);
+  const dirOf = r => r.dir || (mode === 'cn' ? 'cn' : 'en');
+
+  setTop('本批结果', name, backTo);
+
+  const view = el(`
+    <section class="view">
+      <div class="score-hero">
+        <div class="pct">${pct}<span>%</span></div>
+        <div class="sub">答对 ${ok} · 答错 ${results.length - ok} · 共 ${results.length} 题</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>
+
+      <div class="section-label"><h2>${wrong.length ? '错过的词' : '全部正确'}</h2></div>
+      <div class="card" id="wrongList"></div>
+
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:22px">
+        <button class="btn primary" id="nextBatch">${scope && scope.length ? '再来一批' : '再默写一遍'}</button>
+        <button class="btn ghost" id="retryWrong">只练错词</button>
+        <button class="btn quiet" id="home">返回</button>
+      </div>
+    </section>
+  `);
+  const list = view.querySelector('#wrongList');
+  if (!wrong.length) {
+    list.appendChild(el('<div class="row"><div class="grow"><div class="name">这一批全对了，做得很好。</div><div class="meta">错题本里对应的词也已移出</div></div></div>'));
+  }
+  wrong.forEach(r => {
+    const toEn = dirOf(r) === 'en';
+    const row = el(`
+      <div class="result-item">
+        <div class="grow">
+          <div class="ans ok">${toEn ? esc(r.w.en) : esc(r.w.cn)}</div>
+          <div class="cn">${toEn ? esc(r.w.cn) : esc(r.w.en)}${r.w.ph ? ` · ${esc(r.w.ph)}` : ''}</div>
+        </div>
+        <div class="mine">${esc(r.mine || '未填写')}</div>
+        <button class="speak" aria-label="发音">${ICON.sound}</button>
+      </div>
+    `);
+    row.querySelector('.speak').addEventListener('click', (e) => { e.stopPropagation(); speak(r.w.en); });
+    row.addEventListener('click', () => startDictation([r.w], r.w.en, dirOf(r), () => renderResult(results, name, mode, backTo, scope, batchSize, allMode), [dirOf(r)]));
+    list.appendChild(row);
+  });
+
+  view.querySelector('#nextBatch').addEventListener('click', () => {
+    refreshStats();
+    if (scope && scope.length) {
+      if (allMode || !batchSize) {
+        startDictationBatch(shuffle(scope), scope, name, mode, backTo, 0, true);
+      } else {
+        const { list: next } = buildDictationPool(scope, batchSize);
+        startDictationBatch(next, scope, name, mode, backTo, batchSize, false);
+      }
+    } else {
+      startDictation(results.map(r => r.w), name, mode, backTo);
+    }
+  });
+  const retry = view.querySelector('#retryWrong');
+  retry.disabled = !wrong.length;
+  retry.addEventListener('click', () => {
+    const wrongResults = wrong.map(r => ({ w: r.w, dir: dirOf(r) }));
+    startDictationBatch(
+      wrongResults.map(r => r.w),
+      scope || wrongResults.map(r => r.w),
+      '错词', 'mix', backTo, 0, true,
+      wrongResults.map(r => r.dir),
+    );
+  });
+  view.querySelector('#home').addEventListener('click', () => backTo());
+  show(view);
+}
+
+// ---------- 试卷模式 ----------
+const DEFAULT_PAPER_CFG = { subject: 'math', mathCount: 10, mathChapters: [], mathLevel: 'all', enCount: 10, enSource: 'grade', enUnits: [], enMode: 'mix' };
+let paperCfg = { ...DEFAULT_PAPER_CFG, ...(loadPaperConfig() || {}) };
+if (!Array.isArray(paperCfg.mathChapters)) paperCfg.mathChapters = [];
+if (!Array.isArray(paperCfg.enUnits)) paperCfg.enUnits = [];
+
+function paperMathPool(cfg) {
+  const levelOk = q => cfg.mathLevel === 'all' || (cfg.mathLevel === 'basic' ? (q.level || 1) <= 2 : (q.level || 1) >= 3);
+  return mathAllQuestions().filter(q => (!cfg.mathChapters.length || cfg.mathChapters.includes(q.chapter)) && levelOk(q));
+}
+
+function paperEnPool(cfg) {
+  const all = SUBJECTS.en.units.flatMap(u => u.words);
+  if (cfg.enSource === 'fav') return all.filter(w => app.favs.has(w.id));
+  if (cfg.enSource === 'wrong') return all.filter(w => app.wrong.has(w.id));
+  if (cfg.enSource === 'unit') return cfg.enUnits.length ? all.filter(w => cfg.enUnits.includes(w.unit)) : [];
+  return all;
+}
+
+function buildMathPaper(cfg) {
+  const pool = paperMathPool(cfg);
+  const n = Math.min(cfg.mathCount, pool.length);
+  if (!n) return [];
+  const choices = shuffle(pool.filter(q => (q.type || 'choice') !== 'fill'));
+  const fills = shuffle(pool.filter(q => q.type === 'fill'));
+  const wantChoice = Math.min(choices.length, Math.round(n * 0.6));
+  const wantFill = Math.min(fills.length, n - wantChoice);
+  let picked = [...choices.slice(0, wantChoice), ...fills.slice(0, wantFill)];
+  if (picked.length < n) {
+    const used = new Set(picked.map(q => q.id));
+    picked = picked.concat(shuffle(pool.filter(q => !used.has(q.id))).slice(0, n - picked.length));
+  }
+  // 像真试卷一样：选择题在前、填空在后，大题内部乱序
+  const c = shuffle(picked.filter(q => (q.type || 'choice') !== 'fill'));
+  const f = shuffle(picked.filter(q => q.type === 'fill'));
+  return [...c, ...f];
+}
+
+function buildEnPaper(cfg) {
+  const pool = paperEnPool(cfg);
+  return shuffle(pool).slice(0, Math.min(cfg.enCount, pool.length));
+}
+
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(s / 60);
+  return m ? `${m} 分 ${s % 60} 秒` : `${s} 秒`;
+}
+
+function makePaperFromCfg(cfg) {
+  if (cfg.subject === 'en') {
+    const list = buildEnPaper(cfg);
+    if (!list.length) return null;
+    const rawDirs = assignDirs(list, cfg.enMode);
+    // 像真试卷一样：英译中在前、中译英在后
+    const grouped = list.map((w, i) => ({ w, dir: rawDirs[i] }))
+      .sort((a, b) => (a.dir === b.dir ? 0 : a.dir === 'cn' ? -1 : 1));
+    return {
+      subject: 'en', label: `英语随机卷 · ${list.length} 题`,
+      list: grouped.map(x => x.w), dirs: grouped.map(x => x.dir), answers: list.map(() => ''),
+      index: 0, startedAt: Date.now(),
+      config: { subject: 'en', enCount: cfg.enCount, enSource: cfg.enSource, enUnits: [...cfg.enUnits], enMode: cfg.enMode },
+    };
+  }
+  const list = buildMathPaper(cfg);
+  if (!list.length) return null;
+  return {
+    subject: 'math', label: `数学随机卷 · ${list.length} 题`, list, dirs: [],
+    answers: list.map(() => ''), index: 0, startedAt: Date.now(),
+    config: { subject: 'math', mathCount: cfg.mathCount, mathChapters: [...cfg.mathChapters], mathLevel: cfg.mathLevel },
+  };
+}
+
+function startPaper(paper) {
+  if (!paper.works) paper.works = paper.list.map(() => '');
+  app.paper = paper;
+  renderPaperQuestion();
+}
+
+function renderPaperSetup() {
+  resetCleanups();
+  refreshStats();
+  const cfg = paperCfg;
+  setTop('试卷', '随机组卷 · 最后统一判分');
+  const view = el(`
+    <section class="view paper-view">
+      <div class="seg paper-subj" id="paperSubj">
+        <button class="${cfg.subject === 'math' ? 'on' : ''}" data-s="math">数学卷</button>
+        <button class="${cfg.subject === 'en' ? 'on' : ''}" data-s="en">英语卷</button>
+      </div>
+      <div id="paperCfg"></div>
+      <div class="paper-preview" id="paperPreview"></div>
+      <div style="margin-top:12px"><button class="btn primary" id="paperStart">生成试卷</button></div>
+      <div class="section-label"><h2>最近试卷</h2><span class="tiny">保留最近 15 份</span></div>
+      <div id="paperHistory"></div>
+    </section>
+  `);
+  const cfgBox = view.querySelector('#paperCfg');
+  const preview = view.querySelector('#paperPreview');
+  const startBtn = view.querySelector('#paperStart');
+  // 配置每次变更后立即保存，切 Tab / 重进试卷页都能保留
+  const persistCfg = () => {
+    const snap = { ...cfg, mathChapters: [...cfg.mathChapters], enUnits: [...cfg.enUnits] };
+    paperCfg = { ...snap };
+    savePaperConfig(snap);
+  };
+
+  view.querySelectorAll('#paperSubj button').forEach(b => {
+    b.addEventListener('click', () => {
+      view.querySelectorAll('#paperSubj button').forEach(x => x.classList.toggle('on', x === b));
+      cfg.subject = b.dataset.s;
+      persistCfg();
+      paintCfg();
+    });
+  });
+
+  function updatePreview() {
+    let n = 0, extra = '';
+    if (cfg.subject === 'math') {
+      const list = buildMathPaper(cfg);
+      n = list.length;
+      if (n) {
+        const nc = list.filter(q => (q.type || 'choice') !== 'fill').length;
+        const lv = cfg.mathLevel === 'all' ? '全部难度' : cfg.mathLevel === 'basic' ? '基础到常规' : '进阶到挑战';
+        extra = `选择 ${nc} · 填空 ${n - nc} · ${lv}`;
+      } else {
+        extra = '这个范围里没有题，换个章节或难度试试';
+      }
+    } else {
+      const pool = paperEnPool(cfg);
+      n = Math.min(cfg.enCount, pool.length);
+      if (n) {
+        extra = cfg.enMode === 'mix' ? '中英混合' : cfg.enMode === 'en' ? '中 → 英' : '英 → 中';
+      } else {
+        extra = cfg.enSource === 'unit' ? '先选至少一个单元' : '这个范围里没有单词';
+      }
+    }
+    preview.innerHTML = n
+      ? `<span>本次试卷 <b>${n}</b> 题</span><span class="tiny">${extra}</span>`
+      : `<span class="tiny">${extra}</span>`;
+    startBtn.disabled = n === 0;
+    startBtn.textContent = n ? `生成试卷（${n} 题）` : '生成试卷';
+  }
+
+  function openPick(title, options, isMulti) {
+    closePickSheets();
+    openPickSheet(title, options, isMulti ? { multi: true, onChange: updatePreview, onClose: paintCfg } : { onClose: paintCfg });
+  }
+
+  function paintCfg() {
+    cfgBox.innerHTML = '';
+    let box;
+    if (cfg.subject === 'math') {
+      box = el(`<div class="pick-row paper-pick-row">
+        <button class="pick-btn" id="pickChapters"><span class="pick-label">章节</span><span class="pick-value">${cfg.mathChapters.length ? `${cfg.mathChapters.length} 个章` : '全部'}</span><span class="pick-chev">${ICON.chev}</span></button>
+        <button class="pick-btn" id="pickCount"><span class="pick-label">题量</span><span class="pick-value">${cfg.mathCount} 题</span><span class="pick-chev">${ICON.chev}</span></button>
+        <button class="pick-btn" id="pickLevel"><span class="pick-label">难度</span><span class="pick-value">${cfg.mathLevel === 'all' ? '全部' : cfg.mathLevel === 'basic' ? '基础到常规' : '进阶到挑战'}</span><span class="pick-chev">${ICON.chev}</span></button>
+      </div>`);
+      box.querySelector('#pickChapters').addEventListener('click', () => {
+        openPick('选择章节（多选）', mathQuiz.map(c => ({
+          label: `第 ${c.chapter} 章 ${c.title}`, on: cfg.mathChapters.includes(c.chapter),
+          onToggle: () => { const i = cfg.mathChapters.indexOf(c.chapter); if (i >= 0) cfg.mathChapters.splice(i, 1); else cfg.mathChapters.push(c.chapter); persistCfg(); updatePreview(); },
+        })), true);
+      });
+      box.querySelector('#pickCount').addEventListener('click', () => {
+        openPick('选择题量', [10, 15, 20].map(n => ({
+          label: `${n} 题`, on: cfg.mathCount === n,
+          onToggle: () => { cfg.mathCount = n; persistCfg(); },
+        })), false);
+      });
+      box.querySelector('#pickLevel').addEventListener('click', () => {
+        openPick('选择难度', [['all', '全部'], ['basic', '基础到常规'], ['advanced', '进阶到挑战']].map(([v, name]) => ({
+          label: name, on: cfg.mathLevel === v,
+          onToggle: () => { cfg.mathLevel = v; persistCfg(); },
+        })), false);
+      });
+    } else {
+      const srcName = { grade: '全年级', unit: cfg.enUnits.length ? `按单元（${cfg.enUnits.length} 个）` : '按单元', fav: '收藏夹', wrong: '错题本' }[cfg.enSource];
+      box = el(`<div class="pick-row paper-pick-row">
+        <button class="pick-btn" id="pickScope"><span class="pick-label">范围</span><span class="pick-value">${srcName}</span><span class="pick-chev">${ICON.chev}</span></button>
+        <button class="pick-btn" id="pickEnCount"><span class="pick-label">题量</span><span class="pick-value">${cfg.enCount} 题</span><span class="pick-chev">${ICON.chev}</span></button>
+        <button class="pick-btn" id="pickMode"><span class="pick-label">题型</span><span class="pick-value">${cfg.enMode === 'mix' ? '混合' : cfg.enMode === 'en' ? '中 → 英' : '英 → 中'}</span><span class="pick-chev">${ICON.chev}</span></button>
+      </div>`);
+      box.querySelector('#pickScope').addEventListener('click', () => {
+        const opts = [
+          { label: '全年级', on: cfg.enSource === 'grade', onToggle: () => { cfg.enSource = 'grade'; persistCfg(); } },
+          { label: '按单元（多选）', on: cfg.enSource === 'unit', onToggle: () => { cfg.enSource = 'unit'; persistCfg(); setTimeout(() => document.querySelector('#pickUnits')?.click(), 0); } },
+          { label: '收藏夹', on: cfg.enSource === 'fav', onToggle: () => { cfg.enSource = 'fav'; persistCfg(); } },
+          { label: '错题本', on: cfg.enSource === 'wrong', onToggle: () => { cfg.enSource = 'wrong'; persistCfg(); } },
+        ];
+        openPick('选择范围', opts, false);
+      });
+      if (cfg.enSource === 'unit') {
+        const unitRow = el(`<button class="pick-btn pick-unit-btn" id="pickUnits"><span class="pick-label">单元</span><span class="pick-value">${cfg.enUnits.length ? cfg.enUnits.sort((a,b)=>a-b).map(u => `Unit ${u}`).join('、') : '未选择'}</span><span class="pick-chev">${ICON.chev}</span></button>`);
+        unitRow.addEventListener('click', () => {
+          openPick('选择单元（多选）', SUBJECTS.en.units.map(u => ({
+            label: `Unit ${u.unit} ${u.title}`, desc: `${u.words.length} 词`, on: cfg.enUnits.includes(u.unit),
+            onToggle: () => { const i = cfg.enUnits.indexOf(u.unit); if (i >= 0) cfg.enUnits.splice(i, 1); else cfg.enUnits.push(u.unit); persistCfg(); },
+          })), true);
+        });
+        box.appendChild(unitRow);
+      }
+      box.querySelector('#pickEnCount').addEventListener('click', () => {
+        openPick('选择题量', [10, 15, 20].map(n => ({
+          label: `${n} 题`, on: cfg.enCount === n,
+          onToggle: () => { cfg.enCount = n; persistCfg(); },
+        })), false);
+      });
+      box.querySelector('#pickMode').addEventListener('click', () => {
+        openPick('选择题型', [['mix', '混合'], ['en', '中 → 英'], ['cn', '英 → 中']].map(([v, name]) => ({
+          label: name, on: cfg.enMode === v,
+          onToggle: () => { cfg.enMode = v; persistCfg(); },
+        })), false);
+      });
+    }
+    cfgBox.appendChild(box);
+    updatePreview();
+  }
+
+  const histBox = view.querySelector('#paperHistory');
+  const papers = loadPapers();
+  if (!papers.length) {
+    histBox.appendChild(el(`<div class="card"><div class="row"><div class="grow"><div class="meta">还没有做过试卷，选好配置点上面按钮生成第一套。</div></div></div></div>`));
+  } else {
+    const card = el('<div class="card" id="paperHist"></div>');
+    papers.forEach(p => {
+      const pct = Math.round((p.correct / (p.total || 1)) * 100);
+      const d = new Date(p.at);
+      const dateStr = `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const row = el(`
+        <button class="row">
+          <div class="unit-badge">${p.subject === 'math' ? '∑' : 'Aa'}</div>
+          <div class="grow">
+            <div class="name">${esc(p.label)}</div>
+            <div class="meta">${dateStr} · 对 ${p.correct}/${p.total} · 用时 ${fmtDuration(p.duration || 0)}</div>
+          </div>
+          <div class="paper-hist-pct ${pct >= 80 ? 'good' : pct >= 60 ? '' : 'low'}">${pct}%</div>
+          <div class="chev">${ICON.chev}</div>
+        </button>`);
+      row.addEventListener('click', () => renderPaperResult(p, { fresh: false }));
+      card.appendChild(row);
+    });
+    histBox.appendChild(card);
+  }
+
+  startBtn.addEventListener('click', () => {
+    const paper = makePaperFromCfg(paperCfg);
+    if (!paper) { toast('这个范围内没有可用的题'); return; }
+    startPaper(paper);
+  });
+  paintCfg();
+  // 首次进入即使没改任何控件，也把默认配置落盘，切 Tab/reload 后保持一致
+  persistCfg();
+  show(view);
+  showTabbar('paper');
+}
+
+const PAPER_CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八'];
+
+function paperSectionMeta(sec, subject) {
+  if (subject === 'math') {
+    return sec.key === 'fill'
+      ? { name: '填空题', hint: '把答案写在横线上' }
+      : { name: '选择题', hint: '把正确选项的字母写在题号后' };
+  }
+  return sec.key === 'cn'
+    ? { name: '英译中', hint: '写出下列单词的中文意思' }
+    : { name: '中译英', hint: '写出下列中文对应的英文单词' };
+}
+
+function renderPaperQuestion() {
+  resetCleanups();
+  const p = app.paper;
+  if (!p) { renderTab('paper'); return; }
+  const isMath = p.subject === 'math';
+  const total = p.list.length;
+  const subjectName = isMath ? '数学' : '英语';
+  const answeredCount = p.answers.filter(a => String(a || '').trim()).length;
+  setTop(`${subjectName}考试`, `共 ${total} 题 · 交卷后统一判分`, () => {
+    if (window.confirm('退出本场考试？本卷作答不会保存')) { app.paper = null; renderTab('paper'); }
+  });
+
+  // 像真试卷一样分大题：数学 选择→填空；英语 英译中→中译英（list 生成时已排好序）
+  const sections = [];
+  p.list.forEach((item, i) => {
+    const key = isMath ? (item.type === 'fill' ? 'fill' : 'choice') : p.dirs[i];
+    let sec = sections[sections.length - 1];
+    if (!sec || sec.key !== key) { sec = { key, items: [] }; sections.push(sec); }
+    sec.items.push(i);
+  });
+
+  let qNo = 0;
+  const sectionsHtml = sections.map((sec, si) => {
+    const meta = paperSectionMeta(sec, p.subject);
+    const qsHtml = sec.items.map(i => {
+      const item = p.list[i];
+      const mine = p.answers[i] || '';
+      qNo += 1;
+      if (isMath) {
+        if (sec.key === 'fill') {
+          const isWord = item.tag === '应用题';
+          return `
+            <div class="paper-q" id="pq-${i}">
+              <div class="pq-line">
+                <span class="pq-num">${qNo}.</span>
+                <span class="pq-text">${esc(prettyMath(item.stem))}</span>
+                ${item.tag ? `<span class="q-tag">${esc(item.tag)}</span>` : ''}
+              </div>
+              ${item.fig ? `<div class="q-fig paper-fig">${item.fig}</div>` : ''}
+              ${isWord ? `
+              <div class="work-block paper-work-block">
+                <div class="work-label">解：</div>
+                <textarea class="work-input paper-work-input" data-wi="${i}" rows="4" placeholder="写出解题过程：设未知数、列方程、求解……（过程不判分）">${esc((p.works && p.works[i]) || '')}</textarea>
+              </div>` : ''}
+              <div class="paper-answer-row">
+                <span class="paper-answer-label">${isWord ? '答：' : ''}</span>
+                <input class="paper-input" data-i="${i}" value="${esc(mine)}" placeholder="${isWord ? '写出最终答案' : '写在横线上'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+              </div>
+              <button class="pq-draft" data-i="${i}">${isWord ? '全屏写 / 画图' : '草稿纸'}</button>
+            </div>`;
+        }
+        return `
+          <div class="paper-q" id="pq-${i}">
+            <div class="pq-line">
+              <span class="pq-num">${qNo}.</span>
+              <span class="pq-text">${esc(prettyMath(item.stem))}${item.tag ? ` <span class="q-tag">${esc(item.tag)}</span>` : ''}</span>
+            </div>
+            ${item.fig ? `<div class="q-fig paper-fig">${item.fig}</div>` : ''}
+            <div class="paper-options">
+              ${item.options.map((o, j) => {
+                const L = 'ABCD'[j];
+                return `<button class="paper-opt ${mine === L ? 'sel' : ''}" data-i="${i}" data-opt="${L}"><span class="po-letter">${L}</span><span class="po-text">${esc(o)}</span></button>`;
+              }).join('')}
+            </div>
+            <button class="pq-draft" data-i="${i}">草稿纸</button>
+          </div>`;
+      }
+      if (sec.key === 'cn') {
+        return `
+          <div class="paper-q" id="pq-${i}">
+            <div class="pq-line paper-en-line">
+              <span class="pq-num">${qNo}.</span>
+              <span class="pq-en">${esc(item.en)}${item.ph ? `<span class="ph">${esc(item.ph)}</span>` : ''}</span>
+              <button class="speak paper-speak" data-en="${esc(item.en)}" aria-label="发音">${ICON.sound}</button>
+            </div>
+            <div class="paper-answer-row">
+              <span class="paper-answer-label">答：</span>
+              <input class="paper-input" data-i="${i}" value="${esc(mine)}" placeholder="写出中文意思" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+            </div>
+            <button class="pq-speak" data-en="${esc(item.en)}">播放发音</button>
+          </div>`;
+      }
+      return `
+        <div class="paper-q" id="pq-${i}">
+          <div class="pq-line">
+            <span class="pq-num">${qNo}.</span>
+            <span class="pq-text">${item.pos ? `<span class="pos-tag">${esc(item.pos)}</span>` : ''}${esc(item.cn)}</span>
+          </div>
+          <div class="paper-answer-row">
+            <span class="paper-answer-label">答：</span>
+            <input class="paper-input" data-i="${i}" value="${esc(mine)}" placeholder="写出英文单词" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+          </div>
+          <button class="pq-speak" data-en="${esc(item.en)}">播放发音</button>
+        </div>`;
+    }).join('');
+    return `
+      <section class="paper-section">
+        <h3 class="paper-sec-title">${PAPER_CN_NUM[si] || (si + 1)}、${meta.name}<small>（共 ${sec.items.length} 题）· ${meta.hint}</small></h3>
+        ${qsHtml}
+      </section>`;
+  }).join('');
+
+  const view = el(`
+    <section class="view paper-exam-view">
+      <div class="exam-paper">
+        <header class="paper-head-block">
+          <div class="paper-school">九年级上册 · 人教版（2024）</div>
+          <h2 class="exam-title">${subjectName}随机测试卷</h2>
+          <div class="paper-info">共 ${total} 题 · 满分 100 分 · 建议用时 ${Math.max(10, Math.ceil(total * 1.5))} 分钟</div>
+          <div class="paper-fields">
+            <span>姓名<em></em></span><span>班级<em></em></span><span>得分<em></em></span>
+          </div>
+        </header>
+        ${sectionsHtml}
+        <div class="paper-end">— 试卷结束 —</div>
+      </div>
+      <div class="paper-foot">
+        ${isMath ? `<div class="paper-keys" id="paperKeys">
+          ${['²', '³', '√', '%', '/', '(', ')', '−', 'x'].map(k => `<button class="fill-key" type="button" data-k="${k}">${k}</button>`).join('')}
+        </div>` : ''}
+        <div class="paper-bar">
+          <span class="paper-timer" id="paperTimer">00:00</span>
+          <span class="tiny" id="paperAnswered">已答 ${answeredCount}/${total}</span>
+          ${isMath ? `<button class="paper-bar-btn" id="paperDraft">草稿</button>` : ''}
+          <button class="paper-bar-btn" id="openSheet">答题卡</button>
+          <button class="btn primary paper-submit" id="submitPaper">交卷</button>
+        </div>
+      </div>
+    </section>
+  `);
+
+  let lastInput = null;
+  const updateAnswered = () => {
+    const n = p.answers.filter(a => String(a || '').trim()).length;
+    const node = view.querySelector('#paperAnswered');
+    if (node) node.textContent = `已答 ${n}/${total}`;
+  };
+  const autoGrow = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 480) + 'px'; };
+  view.querySelectorAll('.paper-work-input').forEach(ta => {
+    ta.addEventListener('input', () => {
+      p.works[Number(ta.dataset.wi)] = ta.value;
+      autoGrow(ta);
+    });
+  });
+  view.querySelectorAll('.paper-input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      p.answers[Number(inp.dataset.i)] = inp.value;
+      updateAnswered();
+    });
+    inp.addEventListener('focus', () => {
+      lastInput = inp;
+      setTimeout(() => document.querySelector(`#pq-${inp.dataset.i}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+    });
+    inp.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const next = view.querySelector(`.paper-input[data-i="${Number(inp.dataset.i) + 1}"]`);
+      if (next) next.focus();
+      else view.querySelector('#submitPaper')?.click();
+    });
+  });
+  view.querySelectorAll('.paper-opt').forEach(b => {
+    b.addEventListener('click', () => {
+      const qi = Number(b.dataset.i);
+      p.answers[qi] = b.dataset.opt;
+      view.querySelectorAll(`.paper-opt[data-i="${qi}"]`).forEach(x => x.classList.toggle('sel', x === b));
+      updateAnswered();
+    });
+  });
+  view.querySelectorAll('.paper-speak, .pq-speak').forEach(b => b.addEventListener('click', () => speak(b.dataset.en)));
+  view.querySelectorAll('#paperKeys .fill-key').forEach(b => {
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', () => {
+      const inp = lastInput || view.querySelector('.paper-input');
+      if (!inp) return;
+      const k = b.dataset.k;
+      const start = inp.selectionStart ?? inp.value.length;
+      const end = inp.selectionEnd ?? start;
+      inp.value = inp.value.slice(0, start) + k + inp.value.slice(end);
+      const pos = start + k.length;
+      inp.focus();
+      try { inp.setSelectionRange(pos, pos); } catch {}
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  });
+  const openPaperDraft = (i) => {
+    const it = p.list[i];
+    const isWord = it.tag === '应用题';
+    openDraftPad(it, {
+      title: isWord ? '应用题 · 解答区' : `第 ${i + 1} 题 · 草稿纸`,
+      startTab: isWord ? 'text' : 'draw',
+      hint: isWord ? '写解题过程；最终答案填在试卷的「答：」里' : '画图、列式都可以，草稿不判分',
+      getText: isWord ? () => (p.works[i] || '') : null,
+      setText: isWord ? (v) => {
+        p.works[i] = v;
+        const ta = view.querySelector(`.paper-work-input[data-wi="${i}"]`);
+        if (ta) { ta.value = v; autoGrow(ta); }
+      } : null,
+    });
+  };
+  view.querySelectorAll('.pq-draft').forEach(b => {
+    b.addEventListener('click', () => openPaperDraft(Number(b.dataset.i)));
+  });
+  view.querySelector('#paperDraft')?.addEventListener('click', () => {
+    const qNodes = [...view.querySelectorAll('.paper-q')];
+    if (!qNodes.length) return;
+    const mid = view.getBoundingClientRect().top + view.clientHeight / 2;
+    let best = qNodes[0], bestD = Infinity;
+    qNodes.forEach(node => {
+      const r = node.getBoundingClientRect();
+      const d = Math.abs((r.top + r.bottom) / 2 - mid);
+      if (d < bestD) { bestD = d; best = node; }
+    });
+    openPaperDraft(Number(best.id.slice(3)));
+  });
+  view.querySelector('#submitPaper')?.addEventListener('click', submitPaper);
+  view.querySelector('#openSheet')?.addEventListener('click', openPaperSheet);
+
+  const tick = () => {
+    const s = Math.floor((Date.now() - p.startedAt) / 1000);
+    const node = view.querySelector('#paperTimer');
+    if (node) node.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+  tick();
+  const iv = setInterval(tick, 1000);
+  app.cleanups.push(() => clearInterval(iv));
+  show(view);
+  view.querySelectorAll('.paper-work-input').forEach(autoGrow);
+}
+
+function openPaperSheet() {
+  const p = app.paper;
+  if (!p) return;
+  document.querySelector('.paper-sheet')?.remove();
+  const filled = p.answers.filter(a => String(a || '').trim()).length;
+  const sheet = el(`
+    <div class="goal-sheet paper-sheet">
+      <div class="goal-sheet-inner">
+        <div class="goal-sheet-title">答题卡 · 已答 ${filled}/${p.list.length}</div>
+        <div class="paper-sheet-grid">
+          ${p.list.map((_, i) => `<button class="paper-no ${String(p.answers[i] || '').trim() ? 'done' : ''}" data-i="${i}">${i + 1}</button>`).join('')}
+        </div>
+        <div class="paper-sheet-actions">
+          <button class="btn ghost" id="sheetClose">继续答题</button>
+          <button class="btn primary" id="sheetSubmit">交卷</button>
+        </div>
+      </div>
+    </div>
+  `);
+  document.body.appendChild(sheet);
+  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.remove(); });
+  sheet.querySelectorAll('.paper-no').forEach(b => {
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.i);
+      sheet.remove();
+      document.querySelector(`#pq-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+  sheet.querySelector('#sheetClose').addEventListener('click', () => sheet.remove());
+  sheet.querySelector('#sheetSubmit').addEventListener('click', () => { sheet.remove(); submitPaper(); });
+}
+
+function submitPaper() {
+  const p = app.paper;
+  if (!p) return;
+  const unanswered = p.answers.filter(a => !String(a || '').trim()).length;
+  if (unanswered && !window.confirm(`还有 ${unanswered} 题没答，确定交卷？`)) return;
+  const duration = Math.round((Date.now() - p.startedAt) / 1000);
+  const results = [];
+  let correctCount = 0;
+  p.list.forEach((item, i) => {
+    const mine = String(p.answers[i] || '').trim();
+    if (p.subject === 'math') {
+      const isFill = item.type === 'fill';
+      const isRight = mine ? (isFill ? judgeMathFill(item, mine) : mine.toUpperCase() === item.answer) : false;
+      applyMathOutcome(item, isRight);
+      if (isRight) correctCount += 1;
+      results.push({
+        id: item.id, correct: isRight, mine,
+        answer: isFill ? (item.answers || [])[0] : item.answer,
+        stem: item.stem, explain: item.explain || '', tag: item.tag || '', fig: item.fig || '',
+      });
+    } else {
+      const dir = p.dirs[i];
+      const isRight = mine ? judgeWord(item, mine, dir) : false;
+      markDictation(item.id, isRight, dir);
+      if (isRight) correctCount += 1;
+      results.push({
+        id: item.id, correct: isRight, mine, dir,
+        answer: dir === 'en' ? item.en : item.cn,
+        en: item.en, cn: item.cn, ph: item.ph || '',
+      });
+    }
+  });
+  app.progress = loadProgress();
+  app.wrong = new Set(loadWrong());
+  const record = {
+    id: 'p' + Date.now(), at: Date.now(), subject: p.subject, label: p.label,
+    total: p.list.length, correct: correctCount, duration,
+    wrongs: results.filter(r => !r.correct), config: p.config || null,
+  };
+  addPaper(record);
+  app.paper = null;
+  renderPaperResult(record, { fresh: true });
+}
+
+function paperWrongHtml(subject, wrongs) {
+  if (!wrongs.length) return `<div class="card"><div class="row"><div class="grow"><div class="name">全部答对，做得好。</div></div></div></div>`;
+  if (subject === 'math') {
+    return `<div class="card">${wrongs.map(w => `
+      <div class="result-item">
+        <div class="grow">
+          <div class="wb-stem">${esc(prettyMath(w.stem || ''))}</div>
+          ${w.fig ? `<div class="q-fig wb-fig">${w.fig}</div>` : ''}
+          <div class="wb-ans">${w.tag ? `<span class="q-tag">${esc(w.tag)}</span> ` : ''}你的答案：<b class="paper-mine">${esc(w.mine || '未答')}</b> · 正确答案：${esc(w.answer || '')}</div>
+          ${w.explain ? `<div class="wb-explain">${esc(prettyMath(w.explain))}</div>` : ''}
+        </div>
+      </div>`).join('')}</div>`;
+  }
+  return `<div class="card">${wrongs.map(w => `
+    <div class="result-item">
+      <div class="grow">
+        <div class="wb-stem">${w.dir === 'en' ? esc(w.cn) : esc(w.en)}</div>
+        <div class="wb-ans">你的答案：<b class="paper-mine">${esc(w.mine || '未答')}</b> · 正确答案：${esc(w.answer || '')}</div>
+        <div class="wb-explain">${esc(w.en)}${w.ph ? ` <span class="ph">${esc(w.ph)}</span>` : ''}${w.dir === 'en' ? '' : ` · ${esc(w.cn)}`}</div>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+function renderPaperResult(record, opt = {}) {
+  resetCleanups();
+  setTop(opt.fresh ? '试卷批改' : '试卷回看', record.label, () => renderTab('paper'));
+  const total = record.total || 1;
+  const pct = Math.round((record.correct / total) * 100);
+  const wrongs = record.wrongs || [];
+  const unanswered = wrongs.filter(w => !String(w.mine || '').trim()).length;
+  const wrongAnswered = total - (record.correct || 0) - unanswered;
+  const view = el(`
+    <section class="view">
+      <div class="score-hero">
+        <div class="pct">${pct}<span>%</span></div>
+        <div class="sub">答对 ${record.correct} · 答错 ${wrongAnswered}${unanswered ? ` · 未答 ${unanswered}` : ''} · 共 ${total} 题</div>
+        <div class="tiny" style="margin-top:6px">用时 ${fmtDuration(record.duration || 0)}</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="section-label"><h2>${wrongs.length ? '错题与解析' : '全部正确'}</h2><span class="tiny">${wrongs.length} 题</span></div>
+      ${paperWrongHtml(record.subject, wrongs)}
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:22px">
+        ${opt.fresh && wrongs.length ? `<button class="btn primary" id="paperRetryWrong">只重做错题</button>` : ''}
+        ${opt.fresh ? `<button class="btn ghost" id="paperAgain">再来一套</button>` : ''}
+        <button class="btn ${opt.fresh ? 'quiet' : 'primary'}" id="paperDone">返回试卷页</button>
+      </div>
+    </section>
+  `);
+  view.querySelector('#paperDone').addEventListener('click', () => renderTab('paper'));
+  view.querySelector('#paperAgain')?.addEventListener('click', () => {
+    const paper = makePaperFromCfg(record.config || paperCfg);
+    if (!paper) { toast('这个范围内没有可用的题'); return; }
+    startPaper(paper);
+  });
+  view.querySelector('#paperRetryWrong')?.addEventListener('click', () => {
+    const ids = wrongs.map(w => w.id);
+    if (record.subject === 'math') {
+      const list = mathAllQuestions().filter(q => ids.includes(q.id));
+      if (!list.length) { toast('错题找不到了'); return; }
+      startPaper({ subject: 'math', label: `错题重做 · ${list.length} 题`, list, dirs: [], answers: list.map(() => ''), index: 0, startedAt: Date.now(), config: record.config });
+    } else {
+      const wmap = new Map(SUBJECTS.en.units.flatMap(u => u.words).map(w => [w.id, w]));
+      const entries = wrongs.map(w => ({ w: wmap.get(w.id), dir: w.dir })).filter(x => x.w);
+      if (!entries.length) { toast('错词找不到了'); return; }
+      startPaper({ subject: 'en', label: `错题重做 · ${entries.length} 题`, list: entries.map(x => x.w), dirs: entries.map(x => x.dir), answers: entries.map(() => ''), index: 0, startedAt: Date.now(), config: record.config });
+    }
+  });
+  show(view);
+}
+
+// ---------- 手写草稿纸 / 全屏解答区 ----------
+function openDraftPad(item, opts = {}) {
+  document.querySelector('.draft-overlay')?.remove();
+  const draftId = opts.id || item.id;
+  // 草稿与题目的 q.work 分开：草稿存 { strokes, text }，按题 id 存 localStorage
+  const savedDraft = opts.getText ? null : loadDrafts()[draftId];
+  const st = savedDraft && typeof savedDraft === 'object'
+    ? { strokes: Array.isArray(savedDraft.strokes) ? savedDraft.strokes : [], text: savedDraft.text || '' }
+    : { strokes: [], text: '' };
+  if (opts.getText) st.text = opts.getText() || '';
+  else if (item && item.__draft) {
+    const mem = item.__draft;
+    if (!st.strokes.length && Array.isArray(mem.strokes) && mem.strokes.length) st.strokes = mem.strokes;
+    if (!st.text && mem.text) st.text = mem.text;
+  }
+  const persist = () => {
+    if (item) item.__draft = st;
+    saveDraft(draftId, { strokes: st.strokes, text: st.text });
+  };
+  const overlay = el(`
+    <div class="draft-overlay">
+      <div class="draft-head">
+        <button class="draft-close" id="draftClose">‹ 返回</button>
+        <span class="draft-title">${esc(opts.title || '草稿纸')}</span>
+        <div class="draft-tabs" id="draftTabs">
+          <button data-tab="draw">手写</button>
+          <button data-tab="text">文字</button>
+        </div>
+      </div>
+      <div class="draft-body">
+        <canvas class="draft-canvas" id="draftCanvas"></canvas>
+        <textarea class="draft-text" id="draftText" hidden placeholder="在这里写过程、草稿……"></textarea>
+      </div>
+      <div class="draft-foot" id="draftFootDraw">
+        <button class="draft-tool on" data-tool="pen">✎ 画笔</button>
+        <button class="draft-tool" data-tool="eraser">橡皮</button>
+        <button class="draft-tool" id="draftClear">清空</button>
+        <span class="draft-hint">${esc(opts.hint || '画图、列式都可以，草稿不判分')}</span>
+      </div>
+      <div class="draft-foot" id="draftFootText" hidden>
+        <button class="draft-tool" id="draftTextClear">清空</button>
+        <span class="draft-hint">${esc(opts.hint || '草稿不判分')}</span>
+      </div>
+    </div>
+  `);
+  document.body.appendChild(overlay);
+  const canvas = overlay.querySelector('#draftCanvas');
+  const ctx = canvas.getContext('2d');
+  const textarea = overlay.querySelector('#draftText');
+  const footDraw = overlay.querySelector('#draftFootDraw');
+  const footText = overlay.querySelector('#draftFootText');
+  let tool = 'pen';
+  let rect = null;
+  const PEN_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#191D1A';
+
+  function fitCanvas() {
+    rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    redraw();
+  }
+
+  function drawStroke(s) {
+    if (!s.pts.length) return;
+    ctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = PEN_COLOR;
+    ctx.fillStyle = PEN_COLOR;
+    ctx.lineWidth = s.w;
+    if (s.pts.length === 1) {
+      const p = s.pts[0];
+      ctx.beginPath();
+      ctx.arc(p[0] * rect.width, p[1] * rect.height, s.w / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(s.pts[0][0] * rect.width, s.pts[0][1] * rect.height);
+      for (let i = 1; i < s.pts.length; i++) ctx.lineTo(s.pts[i][0] * rect.width, s.pts[i][1] * rect.height);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function redraw() {
+    if (!rect) return;
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    st.strokes.forEach(drawStroke);
+  }
+
+  let cur = null;
+  const getPt = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    cur = { erase: tool === 'eraser', w: tool === 'eraser' ? 18 : 2.6, pts: [getPt(e)] };
+    st.strokes.push(cur);
+    drawStroke(cur);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!cur) return;
+    e.preventDefault();
+    const pt = getPt(e);
+    const last = cur.pts[cur.pts.length - 1];
+    cur.pts.push(pt);
+    ctx.globalCompositeOperation = cur.erase ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = PEN_COLOR;
+    ctx.lineWidth = cur.w;
+    ctx.beginPath();
+    ctx.moveTo(last[0] * rect.width, last[1] * rect.height);
+    ctx.lineTo(pt[0] * rect.width, pt[1] * rect.height);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+  });
+  const endStroke = () => { if (cur) { cur = null; persist(); } };
+  canvas.addEventListener('pointerup', endStroke);
+  canvas.addEventListener('pointercancel', endStroke);
+  canvas.addEventListener('pointerleave', endStroke);
+
+  overlay.querySelectorAll('.draft-tool[data-tool]').forEach(b => {
+    b.addEventListener('click', () => {
+      tool = b.dataset.tool;
+      overlay.querySelectorAll('.draft-tool[data-tool]').forEach(x => x.classList.toggle('on', x === b));
+    });
+  });
+  overlay.querySelector('#draftClear').addEventListener('click', () => {
+    if (!st.strokes.length) return;
+    if (!window.confirm('清空手写草稿？')) return;
+    st.strokes = [];
+    persist();
+    redraw();
+  });
+
+  textarea.value = opts.getText ? (opts.getText() || '') : (st.text || '');
+  textarea.addEventListener('input', () => {
+    st.text = textarea.value;
+    if (opts.setText) opts.setText(textarea.value);
+    persist();
+  });
+  overlay.querySelector('#draftTextClear').addEventListener('click', () => {
+    textarea.value = '';
+    st.text = '';
+    if (opts.setText) opts.setText('');
+    persist();
+  });
+
+  let activeTab = opts.startTab || 'draw';
+  function setTab(tab) {
+    activeTab = tab;
+    overlay.querySelectorAll('#draftTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    canvas.hidden = tab !== 'draw';
+    textarea.hidden = tab !== 'text';
+    footDraw.hidden = tab !== 'draw';
+    footText.hidden = tab !== 'text';
+    if (tab === 'draw') fitCanvas();
+    else setTimeout(() => textarea.focus(), 60);
+  }
+  overlay.querySelectorAll('#draftTabs button').forEach(b => {
+    b.addEventListener('click', () => setTab(b.dataset.tab));
+  });
+
+  const onResize = () => { if (activeTab === 'draw') fitCanvas(); };
+  window.addEventListener('resize', onResize);
+  overlay.querySelector('#draftClose').addEventListener('click', () => {
+    persist();
+    overlay.remove();
+    window.removeEventListener('resize', onResize);
+  });
+  requestAnimationFrame(() => setTab(activeTab));
+}
+
+// ---------- 更多 ----------
+function renderSettings() {
+  resetCleanups();
+  refreshStats();
+  setTop('设置', '', renderMe);
+  const enWords = SUBJECTS.en.units.flatMap(u => u.words);
+  const enKnown = learnedCount(enWords);
+  const enMastered = enWords.filter(w => masteryOf(w) === STAGE.MASTERED).length;
+  const mp = mathProgress();
+  const view = el(`
+    <section class="view">
+      <div class="card" style="margin-top:8px">
+        <div class="row"><div class="grow"><div class="name">英语 · 词库</div><div class="meta">人教版（2024）· ${enWords.length} 词 · 已学 ${enKnown}${enMastered ? ` · 已掌握 ${enMastered}` : ''}</div></div></div>
+        <div class="row"><div class="grow"><div class="name">数学 · 题库</div><div class="meta">人教版（2024）· ${mp.total} 题 · 做对过 ${mp.right} · 做过 ${mp.done}</div></div></div>
+        <div class="row"><div class="grow"><div class="name">收藏</div><div class="meta">${[favCountOf('en') ? `英语 ${favCountOf('en')} 词` : '', favCountOf('math') ? `数学 ${favCountOf('math')} 题` : ''].filter(Boolean).join(' · ') || '还没有收藏'}</div></div></div>
+        <div class="row"><div class="grow"><div class="name">错题本</div><div class="meta">英语 ${wrongCountOf('en')} 词 · 数学 ${wrongCountOf('math')} 题</div></div></div>
+      </div>
+
+      <div class="section-label"><h2>学习</h2></div>
+      <div class="card">
+        <div class="row">
+          <div class="grow"><div class="name">自动朗读</div><div class="meta">进入背词卡片时自动发音</div></div>
+          <button class="switch ${app.settings.autoSpeak ? 'on' : ''}" id="autoSpeak" role="switch" aria-checked="${app.settings.autoSpeak}"><i></i></button>
+        </div>
+        <div class="row">
+          <div class="grow"><div class="name">每日提醒</div><div class="meta">到时间且今天还没学习时提醒一次</div></div>
+          <button class="switch ${app.settings.remindEnabled ? 'on' : ''}" id="remindSwitch" role="switch" aria-checked="${app.settings.remindEnabled ? 'true' : 'false'}"><i></i></button>
+        </div>
+        <div class="row remind-time-row" ${app.settings.remindEnabled ? '' : 'hidden'}>
+          <div class="grow"><div class="name">提醒时间</div><div class="meta">每天到点提醒</div></div>
+          <input type="time" class="remind-time" id="remindTime" value="${esc(app.settings.remindTime || '20:00')}">
+        </div>
+        <button class="row" id="accentRow">
+          <div class="grow"><div class="name">英语发音</div><div class="meta">在线发音的口音</div></div>
+          <span class="row-value">${app.settings.accent === 'uk' ? '英式' : '美式'}</span>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="goalRow">
+          <div class="grow"><div class="name">每日目标</div><div class="meta">每天计划完成的项目数</div></div>
+          <span class="row-value">${loadDailyGoal()} 项</span>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+
+      <div class="section-label"><h2>数据</h2></div>
+      <div class="card">
+        <button class="row" id="exportBtn">
+          <div class="grow"><div class="name">导出学习记录</div><div class="meta">生成 JSON 文本，可复制保存</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="importBtn">
+          <div class="grow"><div class="name">导入学习记录</div><div class="meta">粘贴之前导出的 JSON</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="clearBtn">
+          <div class="grow"><div class="name" style="color:var(--err)">清除所有学习记录</div><div class="meta">进度、收藏、错题、今日统计</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+
+      <div class="tiny" style="margin-top:18px;line-height:1.7">学习记录保存在本机浏览器中，不会上传。后续会加入更多科目与年级。</div>
+    </section>
+  `);
+  view.querySelector('#autoSpeak').addEventListener('click', e => {
+    const on = !app.settings.autoSpeak;
+    app.settings = saveSettings({ autoSpeak: on });
+    e.currentTarget.classList.toggle('on', on);
+    e.currentTarget.setAttribute('aria-checked', String(on));
+    toast(on ? '背词时会自动朗读' : '已关闭自动朗读');
+  });
+  view.querySelector('#remindSwitch').addEventListener('click', e => {
+    const on = !app.settings.remindEnabled;
+    app.settings = saveSettings({ remindEnabled: on });
+    e.currentTarget.classList.toggle('on', on);
+    e.currentTarget.setAttribute('aria-checked', String(on));
+    view.querySelector('.remind-time-row').hidden = !on;
+    if (on && 'Notification' in window && Notification.permission === 'default') {
+      try { Notification.requestPermission(); } catch {}
+    }
+    toast(on ? '将在每天设定时间提醒学习' : '已关闭每日提醒');
+  });
+  view.querySelector('#remindTime').addEventListener('change', e => {
+    app.settings = saveSettings({ remindTime: e.currentTarget.value || '20:00' });
+    toast(`提醒时间已设为 ${app.settings.remindTime}`);
+  });
+  view.querySelector('#accentRow').addEventListener('click', () => {
+    openPickSheet('英语发音口音', [
+      { label: '美式发音', desc: '通用美式（默认）', on: app.settings.accent !== 'uk', onToggle: () => { app.settings = saveSettings({ accent: 'us' }); } },
+      { label: '英式发音', desc: '英式英语', on: app.settings.accent === 'uk', onToggle: () => { app.settings = saveSettings({ accent: 'uk' }); } },
+    ], { onClose: () => renderSettings() });
+  });
+  view.querySelector('#goalRow').addEventListener('click', () => {
+    openPickSheet('每日目标', [10, 15, 20, 30, 50].map(n => ({
+      label: `${n} 项`, desc: n === loadDailyGoal() ? '当前' : '', on: n === loadDailyGoal(),
+      onToggle: () => { app.settings = saveSettings({ dailyGoal: n }); },
+    })), { onClose: () => renderSettings() });
+  });
+  view.querySelector('#exportBtn').addEventListener('click', () => renderExport());
+  view.querySelector('#importBtn').addEventListener('click', () => renderImport());
+  view.querySelector('#clearBtn').addEventListener('click', () => {
+    if (!window.confirm('确定清除所有学习记录吗？此操作不可恢复')) return;
+    clearSaved();
+    refreshStats();
+    toast('已清除学习记录');
+    renderSettings();
+  });
+  show(view);
+}
+
+function renderExport() {
+  resetCleanups();
+  setTop('导出学习记录', '', renderSettings);
+  const text = exportData();
+  const view = el(`
+    <section class="view">
+      <div class="tiny" style="margin:12px 0 8px;line-height:1.7">把下面的内容复制保存好，下次可在「导入学习记录」里粘贴恢复。</div>
+      <textarea class="data-box" id="dataBox" readonly>${esc(text)}</textarea>
+      <div style="display:flex;gap:12px;margin-top:16px">
+        <button class="btn ghost" id="copy">复制文本</button>
+        <button class="btn primary" id="back2">返回</button>
+      </div>
+    </section>
+  `);
+  view.querySelector('#copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('已复制');
+    } catch {
+      const box = view.querySelector('#dataBox');
+      box.select();
+      const ok = document.execCommand('copy');
+      toast(ok ? '已复制' : '请长按文本手动复制');
+    }
+  });
+  view.querySelector('#back2').addEventListener('click', renderSettings);
+  show(view);
+}
+
+function renderImport() {
+  resetCleanups();
+  setTop('导入学习记录', '', renderSettings);
+  const view = el(`
+    <section class="view">
+      <div class="tiny" style="margin:12px 0 8px;line-height:1.7">粘贴之前导出的 JSON，导入会覆盖当前的进度、收藏、错题与统计。</div>
+      <textarea class="data-box" id="dataBox" placeholder="在这里粘贴 JSON"></textarea>
+      <div style="display:flex;gap:12px;margin-top:16px">
+        <button class="btn ghost" id="back2">取消</button>
+        <button class="btn primary" id="doImport">导入</button>
+      </div>
+    </section>
+  `);
+  view.querySelector('#back2').addEventListener('click', renderSettings);
+  view.querySelector('#doImport').addEventListener('click', () => {
+    const text = view.querySelector('#dataBox').value;
+    if (!importData(text)) { toast('内容不是有效的学习记录'); return; }
+    refreshStats();
+    toast('已导入学习记录');
+    renderSettings();
+  });
+  show(view);
+}
+
+const tools = mountTools({
+  el, esc, setTop, show, toast, app,
+  chev: ICON.chev,
+  backToTab: () => renderTab(app.tab === 'home' ? 'home' : 'learn'),
+  words: () => SUBJECTS.en.units.flatMap(u => u.words),
+});
+
+tools.renderToolsHome = tools.renderToolsHome;
+renderHome();

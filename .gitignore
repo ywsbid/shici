@@ -1,0 +1,12 @@
+# 会话/临时
+.aicode/
+.preview/
+
+# 安卓壳构建与依赖
+studypad-app/node_modules/
+studypad-app/android/build/
+studypad-app/android/app/build/
+studypad-app/android/.gradle/
+studypad-app/android/app/src/main/assets/public/
+studypad-app/www/
+studypad-app/.git/

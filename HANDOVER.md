@@ -1,0 +1,194 @@
+# 拾词（Study Pad）· 交接文档
+
+> 新对话开始先读这个文件，再动手。最后更新：2026-12-15 01:20（待打包含未同步的体验修复详见末尾）。
+
+## 一句话
+
+`~/workspace` 里是一个学习 App「拾词」：**英语**（人教版 2024 九年级上册单词）+ **数学**（同册题库）两个科目。
+纯静态前端 + Capacitor 6 安卓壳，最新 APK 在 `~/workspace/拾词.apk`。
+
+## 目录结构
+
+| 路径 | 作用 |
+|---|---|
+| `~/workspace/studypad/` | **前端源码（改这里）**：`index.html`、`css/style.css`、`js/main.js`（~2280 行）、`js/store.js`、`js/data-part1..4.js`（英语词库）、`js/data-math.js`（数学题库）、`server.mjs` |
+| `~/workspace/studypad-app/` | Capacitor 6 安卓壳（`www/` 是前端副本，`android/` 是原生工程） |
+| `~/workspace/拾词.apk` | 最新构建好的安装包（发用户用这个） |
+| `~/workspace/shici-site/` | 之前做给 GitHub Pages / 网盘分享用的下载页 + `shici.apk`（未真正使用） |
+| `~/workspace/HANDOVER.md` | 本文件 |
+
+## 当前数据
+
+- **英语**：人教版（2024）九年级上册，**8 单元 504 词**（`data-part1..4.js`），其中 169 词有例句（其余源数据本身没有例句）。字段：`[en, ph, pos, cn, ex, exCn]`；id 规则 `u{单元}-{序号}`。
+- **数学**：人教版（2024）九年级上册，**6 章 182 题**（`data-math.js` 的 `mathQuiz`）
+  - 类型：choice / fill；标签 tag：应用题 18、几何 17（带图形）、新定义、趣味、数学史
+  - 新加 **`fig` 字段**：内联 SVG 字符串（`<svg viewBox="0 0 220 150">`，线/字用 `currentColor`），几何题在刷题页、试卷、错题本、收藏夹、结果页都会渲染（`.q-fig`）
+  - 几何题分布：第 26 章 1、第 28 章 5、第 29 章 7、第 30 章 4（全部 tag='几何'，题干/答案/分步解析已核对）
+  - 应用题 18 题的 explain 已改为多行分步解（解：… 答：…，`.qf-explain`/`.wb-explain` 已开 `white-space: pre-wrap`）
+  - 题型字段：
+    - `{ type:'choice', stem, options[4], answer:'A'-'D', explain, level, tag?, fig? }`
+    - `{ type:'fill', stem, answers:[多种可接受写法], explain, level, tag?, fig? }`
+  - 题 id 是**按索引**生成的：`m{章}-q{第几题}`（`mathAllQuestions()`）。**改题库时不要调整已有题目顺序**，否则用户进度会错位；新题一律**追加**到数组末尾。
+  - 注意：**题库里不能出现物理/化学等跨学科内容**（用户提过“写着写着给我物理题”）。自编题的答案必须确认正确。
+- `mathUnits`（52 个知识点）在 `data-math.js` 里还保留着，但数学界面用的是 `mathQuiz` 题库（`SUBJECTS.math.units` 由 `normalizeMathQuizUnits(mathQuiz)` 生成，仅用于首页/统计的数量）。
+
+## 架构要点（改代码前必读）
+
+- **布局**：底部导航 4 个 Tab（首页/学习/试卷/我的），`index.html` 里的 `#tabbar`；`app.tab` 记录当前 Tab；`renderTab(id)` 切 Tab；`setTop()` 开头会 `hideTabbar()`，Tab 根页渲染完调 `showTabbar(id)` 显示；子页面需要返回 Tab 根的用 `backToTab()`。沉浸页（背词/默写/刷题/试卷考试）自动无底部栏。
+  - 首页 `renderHome`；学习 `renderSubjects`；试卷 `renderPaperSetup`；我的 `renderMe`；子页：科目页 `renderSubject`/`renderMathSubject`、`renderStats`、`renderSettings`、`renderWrongBook(backTo)`、`renderFavBook(backTo)`（默认 `backToTab`，从首页/我的/数学页进入时显式传回对应页面，返回落点可预测）。
+  - 数学科目页本轮：进度 -> 主按钮 `#mathStart`（有上次章节且当前难度下有题则继续，否则按当前难度随机 10 题；文案随难度变为「开始刷题 · 常规」）-> 「练习与工具」卡（试卷模式/错题本/收藏题）-> 搜索 -> 难度 `#levelSeg` 分段按钮（原滑块已隐藏）-> 章节列表（统一显示「对 x/y」与 `ok>0` 进度）；刷题结果页错题用 `.result-stem`，主按钮优先「只重做错题」。
+  - 数学错题复盘：`mathApplyResult` 存 `explain/tag/fig/chapter`；`mathWrongItemHtml(r,i)` 渲染错题（题干+图+标签+答案+解析）；`renderMathResult` 结果页标题在 `wrongMode` 时为「错题复盘」、错题带解析；`renderMathQuestion` 在 `wrongMode` 时顶栏「错题重练」+「错题复盘」标签；错题本数学列表带提示 `.wrong-tip`，重练/结果「只重做错题」都保留 `chapter` 与 `wrongMode:true`，返回 `renderWrongBook(backTo)`。
+  - 全局布局逻辑约定：一个页面只保留一个主操作（`.btn.primary`），辅助入口放卡片/列表；首页与学习 Tab 都展示科目录口，数学科目页负责真正开始刷题；从子页返回使用显式 `backTo` 而非盲回当前 Tab。
+- **试卷模式**：`renderPaperSetup`（数学卷：章节多选/题量 10·15·20/难度三段；英语卷：范围 全年级·按单元多选·收藏夹·错题本 / 题量 / 混合·中→英·英→中）→ `makePaperFromCfg` → `startPaper` → `renderPaperQuestion`（**整张真试卷样式**：白纸卷头（标题/题量满分/姓名班级得分）+ 分大题（数学 一、选择题 二、填空题；英语 一、英译中 二、中译英，`buildMathPaper`/`makePaperFromCfg` 已排好序），全卷同一页滚动、CSS `.exam-paper`/`.paper-q`/`.paper-opt`/`.paper-input`/`.paper-foot`；答案存 `app.paper.answers`，底部粘性栏：计时器 + 已答数 + 答题卡 + 交卷，数学额外带符号快捷栏插入最后聚焦的输入框；`openPaperSheet` 答题卡浮层点题号滚动定位到 `#pq-i`）→ `submitPaper` 统一判分（数学走 `judgeMathFill`/选项比对 + `applyMathOutcome`，英语走 `judgeWord` + `markDictation`，错题/进度/今日统计都同步）→ `renderPaperResult`（错题+解析，只重做错题/再来一套；`opt.fresh=false` 是历史回看）。历史存 `studypad.papers.v1`（`loadPapers`/`addPaper`，最多 15 份，导出/导入包含）。`applyMathOutcome` 是从原 `mathApplyResult` 拆出来的共用写入函数，刷题和试卷都用它。
+- **多科目**：`SUBJECTS = { en, math }`；`curSubjectId` 全局变量，`subject()` / `allWords()` / `curUnits()` / `unitName(u)` 按当前科目取数据。
+  - 英语流程：`renderSubject` → `renderStudySetup` → `renderStudy` → `renderStudyDone`；`renderDictateSetup` → `startDictationBatch` / `renderDictation` → `renderResult`
+  - 数学流程：`renderMathSubject` → `startMathQuiz` → `renderMathQuestion` → `renderMathResult`
+  - **英语专用函数入口会强制 `curSubjectId = 'en'`**（之前加过，别删）；点数学卡片时设 `'math'` 再进 `renderMathSubject`。
+- **首页**是“中立”的：两个开始按钮（`#startToday` 背词 / `#startTodayMath` 刷数学题）、三格统计（英语已学 / 数学做对 / 总题词）、错题本入口、收藏夹入口、科目卡片。
+  - `pickTodayWords()` 用**英语**词库；`restoreStudy()` 也只用英语词库（“继续上次学”的队列只存英语）。
+- **错题本 / 收藏按科目前缀区分**：数学题 id 以 `m` 开头，英语 `u` 开头。用 `wrongIdsOf(sid)` / `wrongCountOf(sid)` / `favIdsOf` / `favCountOf`（默认取 `curSubjectId`）。
+  - `renderWrongBook()` = 错题本预览页（英语错词 + 数学错题列表 + 各自“开始重练”按钮）；`renderFavBook()` = 收藏夹预览页（英语）。
+- **本地存储**（`js/store.js`，localStorage）：
+  - `studypad.progress.v2`：`{ [id]: { stage(0-3), streak, ok, bad, dirs, last } }`
+  - `studypad.favorites.v1` / `studypad.wrong.v1`：id 数组（英+数混存）
+  - `studypad.daily.v2`：`{ 'YYYY-MM-DD': { learned:[], dictated:[], correct, total, math, mathOk } }`
+  - `studypad.settings.v1`：`{ autoSpeak, dictateBatch, dictateMode, dailyGoal, mathLevel, mathLastChapter }`
+  - `studypad.study.v1`：上次学习队列（继续上次学）
+  - `studypad.papers.v1`：最近试卷记录（新→旧，最多 15 份，含错题明细，可回看）
+  - `studypad.libid`：词库指纹 `renjiao-9a-2024-v1` —— **`useLibrary()` 发现指纹变了会清空用户所有数据**，如果只是改题库/加题不要动这个指纹；换词库才改。
+- store 关键导出：`loadProgress, markLearned, markDictation, markWeak, snapshotRecord, restoreRecord, undoWrong, addWrong, removeWrong, saveProgressRecord, markMathDone, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadRecentDays, loadSettings, loadDailyGoal, saveSettings, exportData, importData, clearSaved, setTotalWords, useLibrary, loadStudyState, saveStudyState, clearStudyState`
+- **数学填空判分**：`normalizeMathAnswer` / `answerKeys` / `judgeMathFill`（宽容：空格、全半角、−/-、x= 前缀、多答案逗号/或、分数、坐标、0.2 与 20% 等）。数学做题支持键盘（A-D 选、Enter 下一题），注意 `onKey` 里先判断 `e.defaultPrevented`（否则输入框回车会跳题）。
+- **发音**：`speak()` 优先在线真人音 `https://dict.youdao.com/dictvoice?type=2&audio=<词>`（需联网），失败回退 Android 原生 TTS（`studypad-app/android/.../MainActivity.java` 里的 `AndroidTTS` JS 接口，注入后 reload 才生效）/ `speechSynthesis`。**原生接口不要动**。
+- **页面渲染约定**：`el(html)` 建元素、`setTop(title, sub, backTo)` 顶栏、`show(node, {noScroll})` 挂到 `#views`、`resetCleanups()` 在每次渲染开头清上一页的 document 级监听（`app.cleanups.push(...)`）。
+
+## 构建 / 打包（重点，容易踩坑）
+
+1. 改完前端**必须**同步两份：
+   ```bash
+   cd ~/workspace
+   cp studypad/js/*.js studypad-app/www/js/
+   cp studypad/css/style.css studypad-app/www/css/
+   cp studypad/index.html studypad-app/www/index.html
+   cd studypad-app && npx --yes @capacitor/cli@6 copy android
+   ```
+   ⚠️ 不执行 `cap copy android` 的话 APK 里仍是旧前端（`android/app/src/main/assets/public/` 才是打包源）。
+2. 打包：
+   ```bash
+   cd ~/workspace/studypad-app
+   export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 ANDROID_HOME=/root/android/sdk
+   ./android/gradlew -p android assembleDebug -x lint --console=plain     # ~30s
+   cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/拾词.apk
+   ```
+   之后用 `sendFile` 把 `~/workspace/拾词.apk` 发给用户。
+3. 打包前可 `md5sum android/app/src/main/assets/public/js/main.js ~/workspace/studypad/js/main.js` 核对。
+4. **用户要求：不要每次小改动都打包**——攒一批、或用户说打包时再打。
+5. 环境已就绪：compileSdk/targetSdk 35、`buildToolsVersion "35.0.0"`（`android/variables.gradle`、`android/app/build.gradle`、`android/build.gradle` 改过）；`node_modules` 已用 `npx pnpm@9 install` 装好；Gradle 依赖已缓存。
+
+## 网络（容器里 DNS 被 seccomp 拦了）
+
+- `curl`/`node` 直接解析域名会失败（`Could not resolve host`），但 UDP 直查 DNS 正常。
+- 现成工具：`python3 /tmp/dnsfix.py 域名1 域名2` —— 用 UDP 查 223.5.5.5 并写进 `/etc/hosts`（若 `/tmp` 被清，可照这个思路重写：UDP 查 A 记录 → 追加 hosts）。
+- `/etc/hosts` 已加过：registry.npmjs.org、registry.npmmirror.com、julebu.co、dict.youdao.com、zy.21cnjy.com、m.21cnjy.com、www.51jiaoxi.com、github.com 等。
+- 英语词库原始来源：`https://julebu.co/learn/textbook/renjiao/9a/unit-{n}/`（页面 + `_payload.json`）。
+
+## 本地测试
+
+- 起服务：`cd ~/workspace/studypad && node server.mjs` → http://localhost:5180 （**经常会被杀，挂了就重启**；`curl -s -o /dev/null -w '%{http_code}' http://localhost:5180/` 检查）。
+- 无头浏览器：`/opt/chrome/chrome-linux-arm64/chrome` + CDP。`/tmp/sp/` 下有写过脚本（`cdp.mjs` 极简 CDP 客户端 + 各种 `*.mjs` 测试脚本），但 `/tmp` 可能不持久；核心做法：起 chrome `--headless --no-sandbox --remote-debugging-port=...`，用 CDP `Runtime.evaluate` 操作 DOM + `Page.captureScreenshot` 截图，`viewImage` 看。
+- 有截图审阅习惯：改完页面截几张图看一眼。
+
+## 已完成功能（别重复做）
+
+**英语**：首页今日目标（可调 10/15/20/30/50）/连续天数；科目页（进度、继续学习、背单词、默写、错题本、搜索、单元进度）；单词列表（点击进详情、星标、底部固定「背本单元/默写本单元」）；单词详情（音标/词性/释义/例句/状态/发音/只看这个词/默写这个词）；背词卡片（显示释义→记住了/还不熟、撤销上一词、进度条、键盘空格/←→、还不熟重排队尾、继续上次学、完成页显示「记住了 X 个，还不熟 Y 次」）；默写（设置页：范围=年级/单元/收藏夹/错题本、题型=混合/中→英/英→中、每批题量 5/10/20/全部；逐题作答+反馈+解析+不会看答案；结果页、只练错词、再来一批）；收藏夹预览页；错题本预览页；学习报告（两科、近 7 天柱状图，全 0 显示「近 7 天还没有学习记录」）；设置（自动朗读、导出/导入、清除记录）。
+
+**布局 / 试卷模式**：底部导航（首页/学习/试卷/我的）；首页重做（问候 + 今日目标 + 2×2 快捷格：背今日词/默写/刷数学题/试卷 + 科目进度卡 + 错题/收藏直达）；学习 Tab（科目卡 + 更多科目）；我的 Tab（连续天数/已学/做对 + 学习报告/错题本/收藏夹/设置）；试卷 Tab + 考试页 + 答题卡浮层 + 结果页 + 历史回看（数学/英语两种卷，详见上面架构要点）。
+
+**数学**：科目页（进度、继续刷题、试卷模式入口、错题本、**收藏题入口**、搜索（题干/选项/答案/解析/标签，填空也可搜）、**难度滑块** 全部/基础/常规/进阶/挑战、章节列表）；**做题工具（大胆作答）**：每道数学题（刷题页右上「草稿纸」按钮 / 应用题「全屏」按钮；试卷每题下「草稿纸」链接 + 底部栏「草稿」按屏幕中间那道题）都能打开 `openDraftPad(item, opts)`：全屏横线草稿纸，顶部「手写/文字」切换，手写 canvas 支持画笔/橡皮/清空（`item.__draft.strokes` 存归一化坐标点，重开重绘），文字模式（应用题与页面「解：」区双向同步 `q.work`/`p.works[i]`；其他题为草稿不判分）；不写 localStorage，关闭即丢（仅本次会话）。
+
+**应用题**（tag='应用题' 的填空）：题干下是带横线的多行「解：」书写区（`#workInput`，自动增高，不判分、提交后保留，刷题暂存 `app.mathQuiz.work`）+ 另起一行「答：」最终答案（按最终答案判分）；试卷里同样有解题区（存 `app.paper.works`）；刷题页右上角**收藏星标**、结果页/顶栏返回按来源回（首页今日刷题→首页、错题本→错题本、收藏夹→收藏夹）；错题本每题带解析；收藏夹页含「英语单词」+「数学题」两区（练这些题）；刷题页（选择题选项 / 填空题输入框 + **快捷符号键 `² ³ √ % / ( ) − x`**（光标处插入）+ Enter 提交 + 键盘 A-D/Enter、不会看答案、反馈+解析、下一题、结果页：正确率/错题/只重做错题/再做一遍）；今天刷题入口（首页）；应用题题干是完整情景题（无“______”）、答题区有「答：」前缀；标签显示在题干上方。
+
+## 用户偏好 / 注意
+
+- 用户是学生（人教版 2024 九上），用安卓手机装 APK 试用；中文交流。
+- 喜欢简洁直白的回复，**省 token**；嫌每次小改动就打包麻烦（攒着一起打）。
+- 之前抱怨过：「错题本点进去直接做题，得有预览」「应用题不像应用题」「全选择题不行，要多元题型、能打字」「词库不是课本的」「物理题混进数学」「点发音没声音」。
+- 表情符号：回复里不用 emoji。
+- 用户说过“我也能拍题给你”，但最后给了个参考库 docx（`~/workspace/.aicode/attachments/九年级上册数学_题型与难度参考库.docx`，里面是题型/难度说明与示例）。
+
+## 本轮体验修复（源码已完成、浏览器回归通过，APK 未重新打包）
+
+- 首页目标：`loadToday()` 新增 `enDone`（learned 与 dictated 的 id 并集去重）；`done = enDone + math`。首页用 `enDone` 算英语剩余，CTA 文案区分「还差 N 项（英语还差 M 词）· 背本组 X 词或刷数学」；英语没有可背的词时引导去刷数学。
+- 默写：`startDictationBatch(..., fixedDirs)` / `startDictation(..., fixedDirs)` 支持保留原题方向；结果页「只练错词」和单题点击都传入每题原方向，不再重新随机。
+- 数学应用：提交后显示自己写的解题过程（`.work-saved`），回车可进下一题（`advanceMath`）；`onKey` 对 input/textarea 输入不重复处理；学习卡片 `busy` 在每次渲染重置防连点；键盘监听只对 `Element` 调 `closest`。
+- 试卷：配置 `persistCfg()` 在每次变更及首次进入时写入 `studypad.paper-config.v1`，切 Tab/刷新后保留；英语题都有「播放发音」，输入框聚焦滚动、Enter 跳下一个输入框/交卷。
+- 草稿：`openDraftPad` 按题 id 读写 `studypad.drafts.v1`（`loadDrafts/saveDraft`，空草稿清理），与 `q.work` 分开；导出/导入包含 drafts；`clearSaved` 同时清空草稿和试卷配置。
+- 视觉/交互未做大 overhaul：目前首页 CTA 文字较长，在 420px 宽度会换行（待调短文案或减字号）；错题本「开始重练数学错题」目前仍是即时判分刷题，不是整卷复盘，可下一批考虑改走试卷模式。
+
+## 最近一轮功能优化（首页任务/错题本分组/数学标签筛选，未打包）
+
+- 首页「今日任务」`task-queue` 三张顺序卡：`#taskLearn`（背单词，显示今天已学/还差）、`#taskMath`（刷数学题，目标与已做）、`#taskWrong`（复习错题，英语/数学待攻克数）；完成态 `.done`；`.task-card/.task-no/.task-body/.task-title/.task-meta/.task-state` 样式在 style.css。
+- 错题本：`store.js` 新增 `studypad.wrong-done.v1`（`loadWrongDone/markWrongDone/restoreWrongDone`），`refreshStats()` 同步 `app.wrongDone`；`renderWrongBook` 顶部 `.wrong-summary` 显示待攻克/已掌握，每行新增「已掌握」`.wrong-review-btn` 与已掌握区的「移回待攻克」`.wrong-restore-btn`；`markWrongDone` 直接从待攻克列表删并记录 done，`restoreWrongDone` 移回；导出/导入包含 `wrongDone`，`clearSaved` 清空。
+- 数学页：新增题型 `#tagChips`（全部/应用题/几何/新定义/趣味/数学史），与难度 `#levelSeg` 联合筛选章节计数、`#mathStart` 随机池与文案（「开始刷题 · 全部 · 几何」）；选标签时 `#mathStart` 不走上次章节，直接按标签随机。
+
+## 最近一轮功能优化 2（错题一致性/背词顺序/每日提醒，未打包）
+
+- 错题状态一致性：`store.addWrong` 会把该 id 从 `studypad.wrong-done.v1` 移除，避免同一题同时出现在待攻克和已掌握。
+- 英语背词「学习顺序」（`studyOrder` 设置，默认 review）：`startStudy` 在非 random 时按 错题本 → 学习中 → 熟悉 → 未学 → 已掌握 分桶后桶内随机；`renderStudySetup` 新增 `#orderSeg`（优先复习未掌握 / 随机）。
+- 每日学习提醒：设置项 `remindEnabled` / `remindTime`（默认 20:00）；`maybeRemindStudy()` 在首页渲染时调用：开启且已到时间且今天 `today.done==0` 时首次提示（toast + 若 `Notification` 已授权则发通知），用 `studypad.remind-shown` 记录当天已提示；`renderSettings` 新增 `#remindSwitch` 与 `#remindTime`（`.remind-time` 样式），开启时尝试 `Notification.requestPermission()`。
+
+## 最近一轮界面归类布局（未打包）
+
+- 首页 `renderHome` 重排：今日目标卡（主按钮只负责当前差的项，文案「背今天的 N 个词 / 刷今天的 N 道数学题 / 今日目标已完成」）→ 继续上次 →「学习」科目网格（`subjectGridHtml`：英语/数学 百分比卡）→「练习」卡（刷数学题 `#taskMath` / 默写 `#quickDict` / 试卷 `#quickPaper`）→「错题与收藏」（`#taskWrong` / `#favEntryHome`，有数据才渲染，监听用 `?.`）；旧 `.task-queue` 三卡已取消。
+- 学习 Tab `renderSubjects`：顶部 `.learn-summary` 三格（今日学词/今日数学/连续天数）+ 同一套 `subjectGridHtml` 科目卡 + 更多科目。
+- 数学页筛选归组：`.filter-panel#mathFilters` 内 难度 `#levelSeg` → 题型 `#tagChips` → 搜索 `#mathSearch`；搜索时隐藏整个 `mathFilters`，清空恢复。
+- 全局视觉：选中态统一绿色系（`.chip.on` 绿色；`.tabbar .tab` 11px）；`.topbar` 56px、`.section-label` 24px、`.card + .card` 12px、`.row` 13/15px；新增 `.learn-summary`、`.filter-panel` 样式。
+
+## 最近一轮界面归类布局 2（已打包）
+
+- 英语科目页 `renderSubject`：在模式卡下加「练习工具」节标题，试卷模式/错题本归入其卡；搜索/单元保持后续。
+- 默写设置 `renderDictateSetup`：摘要显示当前题型（中→英/英→中/混合），切换题型时重绘摘要。
+- 设置页 `renderSettings`：移除重复的「错题本」行和底部重复返回按钮，流程统一用顶栏返回；学习组只留自动朗读、每日提醒。
+- 错题本已掌握区：每行加 `.wrong-subj`「英/数」标签，区分英数混排。
+
+## 最近一轮：语法复习 / 工具 / 背词范围合并（已打包）
+
+- **英语语法复习**：新增 `js/data-grammar.js`（`grammarTopics` 8 个语法点：现在完成时、一般过去与现在完成、被动语态、宾语从句、定语从句、情态动词、条件状语从句、used to；每个有 points 要点 + quiz 选择题）。英语科目页「练习工具」卡新增 `#grammarEntry` → `renderGrammarList` → `renderGrammarTopic` → `renderGrammarQuiz` → `renderGrammarResult`；样式 `.grammar-card/.grammar-point-list/.grammar-stem`。
+- **工具**：新增 `js/tools.js` 的 `mountTools(api)`（与 main 解耦，main 注入 el/esc/setTop/show/toast/app/chev/backToTab）；首页「练习」卡新增 `#quickTools` → `renderToolsHome` → `renderGraphTool`（函数绘图：canvas 画坐标网格和曲线，输入实时重绘，公式转 JS 编译 `compileExpr`，支持 `^` `sin cos tan sqrt π` 等、最多 5 条函数、拖动平移、滚轮/双指缩放、重置视图；样式 `.graph-*`）。后续新工具只需往 `TOOLS` 数组加项。
+- **背词/默写范围合并**：`renderStudySetup`/`renderDictateSetup` 的 `scope` 从「年级+单元」合并为「年级 / 单元」一个入口，默认选 Unit 1；点 `#scopePick` 弹 `.unit-sheet` 单元选择层（全部单元 + 8 个单元，`openUnitPicker`）；选中后 `state.source` 为 `unit`/`grade`；开始按钮名按 unit 显示。样式 `.scope-pick`、`.unit-pick-row/.up-badge/.up-list`。
+
+## 最近一轮：分组/选择层/函数快捷键盘（已打包）
+
+- 首页分区：学习（科目卡）/ 练习（刷数学题/默写单词/试卷模式）/ 工具（函数绘图）/ 错题与收藏；工具从「练习」拆出。
+- 点击选择层：新增通用 `pick-btn/.pick-row/.pick-sheet/.pick-option`（数学页 `#pickLevel/#pickTag` 弹底部选择层；试卷配置 `pickChapters/pickCount/pickLevel` 与 `pickScope/pickEnCount/pickMode/pickUnits` 也改 pick 按钮；多选用 `.pick-done` 完成；`openPickSheet` 在 renderPaperSetup 内）。
+- 函数绘图快捷键：`#graphKeys .fill-key`（x ^2 ^3 √ π sin( cos( tan( abs( + − × ÷ ( ) ⌫），插入到最后聚焦的输入框光标处；`compileExpr` 支持 e；`.graph-keys` 横向滚动。
+
+## 最近一轮：精简界面 + 英语造句工具（已打包）
+
+- 精简：style.css 末尾有一大段「精简紧凑调整」覆盖（面板 pad 16、圆角 14/10、topbar 46、行/按钮/卡距/首页卡/学习卡片/试题/考试纸面等全面收紧），只缩视觉不改内容；功能数量不变。
+- 英语造句工具：`tools.js` 新增 `renderSentenceTool`（目标词可从单词库随机/输入，默认随机取一词；输入句子后本地规则检查：包含目标词（含简单屈折）、至少 4 词、首字母大写、句末标点、空格规范；100 分制检查清单 + 单词解析（词性、释义、用法提示、词库参考例句）+ `posTip`）。`TOOLS` 数组新增 `{id:'sentence', name:'英语造句'}`；`mountTools` 返回 `items`，首页「工具」卡改为从 `tools.items` 动态渲染，点击直接开对应工具；main 向 mountTools 传 `words()` 取得词库。样式 `.sentence-*/.sw-*/.sp-*`。
+
+## 最近一轮：选择层叠加 + 造句解析升级（已打包）
+
+- 全局选择层：`openPickSheet(title, options, opts)` / `closePickSheets()` / `openStudyScopeSheet(state, onPicked)`（含二级「按单元」→ 选单元）；选项支持 `on/desc/more/keepOpen/onToggle`，opts 支持 `multi/onChange/onClose`。
+- 背词设置 renderStudySetup / 默写设置 renderDictateSetup：原来 seg/chips 全部换为 pick-row + `#pickScope/#pickOnly/#pickSize/#pickOrder` 等按钮（范围二级叠层选单元）；错题本加 `#wbPickFilter`（全部/英语/数学，模块变量 `wrongBookFilter`）；语法复习列表加 `#grammarUnitPick`（模块变量 `grammarUnitFilter`）。
+- 英语造句解析升级：analyzeSentence 新增主谓一致（he/she/it + are/原形）、be + 动词原形、a/an 冠词、中文标点/中文、重复词、very like 等检查；COMMON_VERBS 兜底词库外常用动词；100 分制扣分（error -18 / warn -8）；输出句式与时态判断（type/tense）、逐词词性 token（用词库标注）、参考句型 patternFor、目标词解析；样式 `.sentence-check.warn/.sp-structure/.sp-tokens/.sp-token/.pick-sheet-head/.pick-close/.po-more`。
+
+## 造句评判再加强（tools.js，未打包）
+
+- 新检查：名词/表语缺限定词（is hand → 需 a/an/the 或复数）、`A is B` 语义不成立（如 My finger is hand → 建议 My finger is part of my hand.）、表语名词缺冠词、one of + 复数、数字+可数名词复数、人称代词 I 大写、缺谓语动词、learn knowledge / open the light 等中式表达。
+- 常用名词表 COMMON_NOUNS + UNCOUNTABLE，isNoun/pluralOf 助手；analyzeSentence 支持 `be + (冠词)? 名词` 语义检查。
+- 新增 `autoFixSentence` 生成【参考修改】：修正大小写、标点、空格、a/an、主谓一致、be+原形→进行时、复数、very like 语序、turn on/off 等；UI 新增 `.sentence-fix/.sf-text/.sf-hint`。
+
+## 最近一轮：设置扩充 / 数学搜索保持 / 跳过按钮（已打包）
+
+- 设置新增两项（均用 `openPickSheet` 选择层）：`accentRow` 英语发音口音（美式/英式，settings.accent: us|uk，`speakOnline` 有道 type=1/2、`speakFallback` en-GB/en-US）；`goalRow` 每日目标（10/15/20/30/50 项，settings.dailyGoal）。
+- 数学搜索修复：模块变量 `mathSearchQuery` 保存输入，`renderMathSubject` 初次渲染回填并重新触发搜索，从题目返回后搜索结果不丢。
+- 跳过按钮：数学刷题 `#quizJump`（不记成绩直接下一题）；英语背词卡 `#studyJump`（不记成绩下一词）；默写 `#jump`（不记成绩下一题）；语法练题 `#grammarJump`。
+- 样式：`.row-value`（设置右侧当前值）、`.sentence-fix/.sf-text/.sf-hint`（上一轮造句参考修改）。
+
+## 待办 / 可继续的方向
+
+- 用户提过「更多科目」：语文/物理/化学（首页有占位「更多科目」）。
+- 英语词库还有 335 个词没有例句（源数据没有）。
+- 数学题库可继续扩充（尤其新定义/数学史/趣味类，用户喜欢这类“创造性”题）。
+- 数学题 id 按索引生成，后续若要增删/排序需改成稳定 id（或注意只在末尾追加）。

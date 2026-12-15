@@ -1,0 +1,9 @@
+{
+  "appId": "com.studypad.app",
+  "appName": "拾词",
+  "webDir": "www",
+  "backgroundColor": "#F4F2ED",
+  "android": {
+    "allowMixedContent": false
+  }
+}
