@@ -375,3 +375,18 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk   # 
 - 版本：`versionName 1.6 / versionCode 7`；`version.json` 已更新为 1.6（notes 汇总本轮功能），检查更新在 v1.5 设备上会提示新版。
 - 本地版本常量 `APP_VERSION_NAME 1.6 / APP_VERSION_CODE 7`、`build.gradle`、`version.json` 一致。
 - 已同步 `www/` 与安卓 assets 并打包到 `~/workspace/墨知.apk`。
+
+## 通用题目生成器 + 数学配图（2026-12-15，v1.7，未打包）
+
+- 新增 `studypad/js/figures.js`：SVG 配图模块（220x150，currentColor）：`figParabola/figHyperbola/figPointRotation/figCircleChord/figInscribedAngle/figDiameterTriangle/figTangent/figSector/figRegularPolygon/figLineCircle`。
+- 新增 `studypad/js/question-gen.js`：通用题目生成器，`generatorRegistry`（按学科注册模板，`registerQuestionGenerator`）、`createRng(seed)`、`generateQuestions({subject,count,seed,level,tags})`、`generateMathQuestions()`；内置 14 个数学模板（二次方程求根/判别式/已知根、二次函数对称轴/顶点/最值、反比例函数求 k/求值、垂径、圆周角、切线、旋转坐标、直线与圆位置、正多边形中心角），生成 choice/fill + 解析 + 程序配图，id 为 `gen-<subject>-<tpl>-<hash>`。
+- App 接入：数学科目页「练习」卡新增 `#mathGen`“随机出题”（5/10/15 题选择层）→ `startGeneratedMathQuiz()`；`startMathQuiz` 支持 `generated`；生成题不写入进度/错题/收藏（`applyMathOutcome` 只 `markMathDone`），答案卡隐藏收藏星；结果页“再出一组新题”、错题重试从当前生成列表取题。随机题目工具数学新增「自动出题」任务（`api.startRandomMathGenerated`，5 题）。
+- 旧题库补图：用同一套 figures.js 给 data-math.js 中 70 道旧题注入 SVG（ch26 21、ch27 7、ch28 6、ch29 26、ch30 10），196 题中 87 题带图；已有图不覆盖，题干/选项/答案/解析不变（完整性校验通过）。
+- 版本：本地 `APP_VERSION 1.7 / code 8`、`build.gradle 1.7 / 8`；`version.json` 保持 1.6（待打包 v1.7 时更新）。
+- 验证：生成器 5 组 seed 各 14 题（选择/填空/配图/选项唯一性）通过；headless 测数学随机出题 10 题→答题→结果→再出一组、进度/错题隔离、随机题目自动出题、旧题配图渲染，无报错；截图确认配图清晰。
+
+## v1.7 打包与推送（2026-12-15）
+
+- 版本：`versionName 1.7 / versionCode 8`；`version.json` 已更新为 1.7（含本轮生成器与配图说明），本地 `APP_VERSION` / `build.gradle` / `version.json` 一致。
+- 已同步 `www/` 与安卓 assets，打包到 `~/workspace/墨知.apk`（3.88MB）。
+- 新增文件：`studypad/js/figures.js`、`studypad/js/question-gen.js`。

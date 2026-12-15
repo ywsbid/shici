@@ -1,6 +1,7 @@
 import { units } from './data-part4.js';
 import { mathUnits, mathQuiz } from './data-math.js';
 import { grammarTopics } from './data-grammar.js';
+import { generateMathQuestions } from './question-gen.js';
 import { mountTools } from './tools.js';
 import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, DAILY_GOAL, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft } from './store.js';
 
@@ -87,8 +88,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '1.6';
-const APP_VERSION_CODE = 7;
+const APP_VERSION_NAME = '1.7';
+const APP_VERSION_CODE = 8;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -96,6 +97,15 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v1.7', date: '2026-12-15', title: '题目生成器与配图', items: [
+      '新增通用题目生成器：按学科注册模板，内置 14 个数学模板，自动生成选择/填空题与解析',
+      '生成器支持程序配图：函数图、圆、旋转坐标、正多边形、直线与圆',
+      '数学科目页新增「随机出题」（5/10/15 题），不污染错题与进度，只计入今日数学',
+      '随机题目工具数学新增「自动出题」题型',
+      '数学题库补配图：二次函数、反比例函数、旋转、圆等 70 道旧题加入 SVG 图（共 87 题带图）',
+    ],
+  },
   {
     version: 'v1.6', date: '2026-12-15', title: '随机题目与体验完善', items: [
       '新增「随机题目」工具：各学科统一的随机抽题入口（英语造句、语法单选、数学题库随机）',
@@ -1292,6 +1302,11 @@ function renderMathSubject() {
 
       <div class="section-label"><h2>练习</h2></div>
       <div class="card">
+        <button class="row" id="mathGen">
+          <div class="unit-badge">?</div>
+          <div class="grow"><div class="name">随机出题</div><div class="meta">自动生成选择题/填空题，带配图，每次不一样</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
         <button class="row" id="subjectPaper">
           <div class="unit-badge">${ICON.paper}</div>
           <div class="grow"><div class="name">试卷模式</div><div class="meta">随机组卷，做完统一判分</div></div>
@@ -1434,6 +1449,13 @@ function renderMathSubject() {
   view.querySelector('#mathWrong')?.addEventListener('click', () => renderWrongBook(() => renderMathSubject()));
   view.querySelector('#mathFav')?.addEventListener('click', () => renderFavBook(() => renderMathSubject()));
   view.querySelector('#subjectPaper')?.addEventListener('click', () => renderTab('paper'));
+  view.querySelector('#mathGen').addEventListener('click', () => {
+    openPickSheet('随机出题', [
+      { label: '5 题', desc: '快速热身', on: false, onToggle: () => startGeneratedMathQuiz(5) },
+      { label: '10 题', desc: '常规练习（推荐）', on: false, onToggle: () => startGeneratedMathQuiz(10) },
+      { label: '15 题', desc: '强化训练', on: false, onToggle: () => startGeneratedMathQuiz(15) },
+    ], { onClose: () => {} });
+  });
 
   // 搜索
   searchInput.addEventListener('input', () => {
@@ -1467,8 +1489,15 @@ function renderMathSubject() {
 
 function startMathQuiz(questions, label, opt = {}) {
   if (opt.chapter) app.settings = saveSettings({ mathLastChapter: opt.chapter });
-  app.mathQuiz = { list: shuffle(questions), index: 0, chosen: null, results: [], label, backTo: opt.backTo || renderMathSubject, wrongMode: !!opt.wrongMode, chapter: opt.chapter || 0 };
+  app.mathQuiz = { list: shuffle(questions), index: 0, chosen: null, results: [], label, backTo: opt.backTo || renderMathSubject, wrongMode: !!opt.wrongMode, generated: !!opt.generated, chapter: opt.chapter || 0 };
   renderMathQuestion();
+}
+
+// 用题目生成器现场生成一组数学题（不写入错题/进度，只计今日数学）
+function startGeneratedMathQuiz(count = 10) {
+  const qs = generateMathQuestions({ count });
+  if (!qs.length) { toast('暂时无法生成题目'); return; }
+  startMathQuiz(qs, `随机出题 · ${qs.length} 题`, { backTo: renderMathSubject, generated: true });
 }
 
 // 数学答案判分：宽容处理空格、全半角、正负号、分数/小数、大小写、常见等价写法
@@ -1525,6 +1554,7 @@ function judgeMathFill(item, mine) {
 }
 
 function applyMathOutcome(item, isRight) {
+  if (item.generated) { markMathDone(isRight); return; }
   const p = app.progress[item.id] || { stage: 0, streak: 0, ok: 0, bad: 0, dirs: {}, last: 0 };
   p.stage = Math.max(p.stage, STAGE.LEARNING);
   p.last = Date.now();
@@ -1568,7 +1598,7 @@ function renderMathQuestion() {
           <span class="quiz-tags-left">${q.wrongMode ? '<span class="q-tag wrong-mode-tag">错题复盘</span>' : ''}${item.tag ? `<span class="q-tag">${esc(item.tag)}</span>` : ''}</span>
           <span class="quiz-tool-btns">
             <button class="draft-open" id="openDraft">草稿纸</button>
-            <button class="star ${app.favs.has(item.id) ? 'on' : ''}" id="qFav" aria-label="收藏">${app.favs.has(item.id) ? ICON.starFill : ICON.star}</button>
+            ${item.generated ? '' : `<button class="star ${app.favs.has(item.id) ? 'on' : ''}" id="qFav" aria-label="收藏">${app.favs.has(item.id) ? ICON.starFill : ICON.star}</button>`}
           </span>
         </div>
         <div class="quiz-stem">${esc(prettyMath(item.stem))}</div>
@@ -1780,16 +1810,21 @@ function renderMathResult() {
       </div>
       <div class="math-result-actions">
         ${wrong.length ? `<button class="btn primary" id="quizRetryWrong">只重做错题</button>` : ''}
-        <button class="btn ghost" id="quizAgain">再做一遍</button>
+        <button class="btn ghost" id="quizAgain">${q.generated ? '再出一组新题' : '再做一遍'}</button>
         <button class="btn quiet" id="quizBack">返回</button>
       </div>
     </section>
   `);
-  view.querySelector('#quizAgain').addEventListener('click', () => startMathQuiz(q.list, q.label, { chapter: q.chapter, backTo: q.backTo, wrongMode: q.wrongMode }));
+  view.querySelector('#quizAgain').addEventListener('click', () => {
+    if (q.generated) { startGeneratedMathQuiz(q.list.length); return; }
+    startMathQuiz(q.list, q.label, { chapter: q.chapter, backTo: q.backTo, wrongMode: q.wrongMode });
+  });
   view.querySelector('#quizRetryWrong')?.addEventListener('click', () => {
     const ids = wrong.map(r => r.id);
-    const qs = mathAllQuestions().filter(x => ids.includes(x.id));
-    startMathQuiz(qs, q.label + ' · 错题', { chapter: q.chapter, backTo: q.backTo, wrongMode: true });
+    const pool = q.generated ? q.list : mathAllQuestions();
+    const qs = pool.filter(x => ids.includes(x.id));
+    if (!qs.length) { toast('错题找不到了'); return; }
+    startMathQuiz(qs, q.label + ' · 错题', { chapter: q.chapter, backTo: q.backTo, wrongMode: true, generated: q.generated });
   });
   view.querySelector('#quizBack').addEventListener('click', () => q.backTo());
   show(view);
@@ -4357,6 +4392,11 @@ const tools = mountTools({
     if (!all.length) { toast('题库还是空的'); return; }
     const q = all[Math.floor(Math.random() * all.length)];
     startMathQuiz([q], '随机题目 · 数学', { backTo: () => tools.renderRandomTool() });
+  },
+  startRandomMathGenerated: () => {
+    const qs = generateMathQuestions({ count: 5 });
+    if (!qs.length) { toast('暂时无法生成题目'); return; }
+    startMathQuiz(qs, '随机题目 · 自动出题', { backTo: () => tools.renderRandomTool(), generated: true });
   },
 });
 

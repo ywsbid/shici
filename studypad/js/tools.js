@@ -644,6 +644,7 @@ export function mountTools(api) {
     { id: 'sentence', subject: 'en', subjectName: '英语', name: '英语造句', desc: '随机抽一个单词，写句子并检查语法', mark: 'Aa', open: () => renderSentenceTool({ fromRandom: true }) },
     { id: 'grammar', subject: 'en', subjectName: '英语', name: '语法单选', desc: '从语法题库里随机抽一题', mark: 'G', open: () => renderRandomGrammarQuestion() },
     { id: 'math', subject: 'math', subjectName: '数学', name: '题库随机', desc: '从数学题库里随机抽一题', mark: '∑', open: () => { if (api.startRandomMath) api.startRandomMath(); else toast('即将支持'); } },
+    { id: 'mathgen', subject: 'math', subjectName: '数学', name: '自动出题', desc: '按模板生成选择/填空题，带配图', mark: 'ƒ', open: () => { if (api.startRandomMathGenerated) api.startRandomMathGenerated(); else toast('即将支持'); } },
   ];
   let randomSubject = 'all';
   let randomTaskFilter = '';
