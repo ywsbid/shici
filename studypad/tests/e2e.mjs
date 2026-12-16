@@ -168,7 +168,7 @@ try {
     await page.locator('.subj-card, .subject').filter({ hasText: '数学' }).first().click();
     await waitTitle('数学');
     await page.click('#mathGen');
-    await pick('5 题');
+    await pick('快速热身');
     await page.waitForSelector('.quiz-wrap');
     const before = await page.evaluate(() => ({
       wrong: JSON.parse(localStorage.getItem('studypad.wrong.v1') || '[]').length,
@@ -201,7 +201,7 @@ try {
     assert.ok(after.math >= 1, '应计入今日数学');
     await page.click('#quizAgain');
     await page.waitForSelector('.quiz-wrap');
-    assert.ok((await title()).includes('随机出题'));
+    assert.ok((await title()).includes('基础热身'));
   });
 
   await step('草稿纸：题目参考、手写撤销、防误触、Esc 关闭', async () => {
@@ -392,6 +392,47 @@ try {
     const first = Object.values(pronStore)[0];
     assert.ok(first && first.best === 100 && first.tries >= 2, '跟读记录已保存');
     await page.evaluate(() => { window.__pronMock = null; });
+  });
+
+  await step('化学科目与化学反应器', async () => {
+    await gotoHome();
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForSelector('#tabbar .tab');
+    assert.equal(await page.locator('.subj-card[data-subject="chem"]').count(), 1, '首页有化学科目');
+    await page.locator('.subj-card[data-subject="chem"]').click();
+    await waitTitle('化学');
+    assert.ok(await page.locator('.chem-point').count() >= 8, '化学知识点');
+    await page.click('#chemStartUnit');
+    await page.waitForSelector('.quiz-opt');
+    await page.locator('.quiz-opt').first().click();
+    await page.waitForSelector('.quiz-feedback');
+    const prog = await page.evaluate(() => JSON.parse(localStorage.getItem('studypad.progress.v2') || '{}'));
+    assert.ok(Object.keys(prog).some(k => k.startsWith('c1-')), '化学进度已记录');
+    await page.click('.icon-btn.back');
+    await waitTitle('化学');
+    await page.click('#chemUnitPick');
+    await page.waitForSelector('.pick-inline');
+    await page.locator('.pick-inline .pick-option').filter({ hasText: '第 2 单元' }).click();
+    await page.waitForTimeout(200);
+    await page.locator('.chem-q-row').nth(1).click();
+    await page.waitForSelector('#chemReveal');
+    await page.click('#chemReveal');
+    await page.waitForSelector('.chem-answer');
+    await page.click('#chemGotIt');
+    await waitTitle('化学练习结果');
+    await gotoHome();
+    await page.locator('.home-tool-row').filter({ hasText: '化学反应器' }).click();
+    await waitTitle('化学反应器');
+    await setInput('#crInput', 'H2 + O2 = H2O');
+    await page.click('#crRun');
+    await page.waitForTimeout(150);
+    assert.ok((await page.locator('#crResult').innerText()).includes('2H2 + O2 = 2H2O'));
+    assert.ok((await page.locator('#crKb').innerText()).includes('知识库关联'));
+    await setInput('#crInput', 'Ca(OH)2');
+    await page.click('#crRun');
+    await page.waitForTimeout(150);
+    assert.ok((await page.locator('#crResult').innerText()).includes('Mr = 74'));
   });
 
   await step('全程无控制台/页面错误', async () => {

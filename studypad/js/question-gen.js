@@ -4,6 +4,8 @@ import {
   figParabola, figHyperbola, figPointRotation, figCircleChord,
   figInscribedAngle, figTangent,
   figRegularPolygon, figLineCircle,
+  figParabolaRich, figHyperbolaRich, figDiameterChord, figRightTriangleIncircle,
+  figSquareRotateModel, figEquilateralInnerModel, figRightRotate90, figCircleTwoTangents,
 } from './figures.js';
 
 export function createRng(seed) {
@@ -330,7 +332,150 @@ const MATH_TEMPLATES = [
   },
 ];
 
+const ADVANCED_TEMPLATES = [
+  {
+    id: 'geoDiameterChord', level: 4, tag: '几何',
+    build(rng) {
+      const [d, oe, r] = pick(rng, [[3, 4, 5], [4, 3, 5], [6, 8, 10], [8, 15, 17], [12, 16, 20], [8, 6, 10], [16, 12, 20], [5, 12, 13]]);
+      const ae = r - oe;
+      return buildFill({
+        stem: `如图，AB 是 ⊙O 的直径，弦 CD ⊥ AB 于点 E，CD = ${2 * d}，AE = ${ae}，则 ⊙O 的半径为 ______`,
+        answers: [String(r)],
+        explain: `解：由垂径定理，CE = ½CD = ${d}。设 ⊙O 半径为 r，则 OC = r，OE = OA − AE = r − ${ae}。\n在 Rt△OCE 中，由勾股定理：r² = ${d}² + (r − ${ae})²，\n解得 r = ${r}。`,
+        level: 4, tag: '几何', fig: figDiameterChord({ r, oe }),
+      });
+    },
+  },
+  {
+    id: 'geoInscribedChord', level: 4, tag: '几何',
+    build(rng) {
+      const spec = pick(rng, [
+        { deg: 30, form: r => `${r}`, wrongs: r => [`${r}√2`, `${r}√3`, `${2 * r}`] },
+        { deg: 45, form: r => `${r}√2`, wrongs: r => [`${r}`, `${r}√3`, `${2 * r}`] },
+        { deg: 60, form: r => `${r}√3`, wrongs: r => [`${r}`, `${r}√2`, `${2 * r}`] },
+        { deg: 90, form: r => `${2 * r}`, wrongs: r => [`${r}`, `${r}√2`, `${r}√3`] },
+      ]);
+      const r = pick(rng, [2, 3, 4, 5, 6]);
+      const correct = spec.form(r);
+      return buildChoice(rng, {
+        stem: `如图，点 A、B、C 都在 ⊙O 上，∠BAC = ${spec.deg}°，⊙O 的半径为 ${r}，则弦 BC 的长为（ ）`,
+        correct,
+        wrongs: spec.wrongs(r),
+        explain: `解：同弧所对的圆心角等于圆周角的 2 倍，∠BOC = 2∠BAC = ${2 * spec.deg}°。\n过 O 作 OD ⊥ BC 于 D，则 BD = OB·sin${spec.deg}°，BC = 2 × ${r} × sin${spec.deg}° = ${correct}。`,
+        level: 4, tag: '几何', fig: figInscribedAngle({ inscribed: spec.deg }),
+      });
+    },
+  },
+  {
+    id: 'geoRightInradius', level: 4, tag: '几何',
+    build(rng) {
+      const [a, b, c] = pick(rng, [[3, 4, 5], [6, 8, 10], [5, 12, 13], [8, 15, 17], [9, 12, 15], [7, 24, 25]]);
+      const r = (a + b - c) / 2;
+      return buildFill({
+        stem: `如图，在 Rt△ABC 中，∠C = 90°，AC = ${a}，BC = ${b}，则 △ABC 的内切圆半径为 ______`,
+        answers: [String(r)],
+        explain: `解：斜边 AB = √(${a}² + ${b}²) = ${c}。\n直角三角形内切圆半径 r = (a + b − c)/2 = (${a} + ${b} − ${c})/2 = ${r}。\n（也可用面积法：½ × ${a} × ${b} = ½ × r × (${a} + ${b} + ${c})，解得 r = ${r}。）`,
+        level: 4, tag: '几何', fig: figRightTriangleIncircle({ a, b, c }),
+      });
+    },
+  },
+  {
+    id: 'geoTangentAngle', level: 4, tag: '几何',
+    build(rng) {
+      const angle = pick(rng, [40, 50, 60, 70, 80, 100]);
+      const ans = 90 - angle / 2;
+      return buildChoice(rng, {
+        stem: `如图，PA、PB 分别切 ⊙O 于点 A、B，∠P = ${angle}°，点 C 在优弧 AB 上，则 ∠ACB 的度数为（ ）`,
+        correct: `${ans}°`,
+        wrongs: [`${angle}°`, `${180 - angle}°`, `${90 + angle / 2}°`, `${angle / 2}°`],
+        explain: `解：连接 OA、OB，由切线性质得 OA ⊥ PA，OB ⊥ PB，\n所以 ∠AOB = 180° − ∠P = ${180 - angle}°。\n同弧所对的圆周角是圆心角的一半，∠ACB = ½∠AOB = ${ans}°。`,
+        level: 4, tag: '几何', fig: figCircleTwoTangents({ angle }),
+      });
+    },
+  },
+  {
+    id: 'geoSquareRotate', level: 4, tag: '旋转',
+    build(rng) {
+      const spec = pick(rng, [
+        { s: 2, t: 1, ans: '√10', wrongs: ['√5', '3', '2√2'] },
+        { s: 3, t: 1, ans: '2√5', wrongs: ['√10', '√5', '3'] },
+        { s: 3, t: 2, ans: '√26', wrongs: ['√13', '2√5', '6'] },
+        { s: 4, t: 2, ans: '2√10', wrongs: ['√20', '2√5', '√10'] },
+      ]);
+      return buildChoice(rng, {
+        stem: `如图，正方形 ABCD 的边长为 ${spec.s}，点 E 在边 CD 上，DE = ${spec.t}。将 △ADE 绕点 A 逆时针旋转 90° 得到 △ABF，连接 EF，则 EF 的长为（ ）`,
+        correct: spec.ans,
+        wrongs: spec.wrongs,
+        explain: `解：由旋转性质得 AE = AF，∠EAF = 90°。\n在 Rt△ADE 中，AE = √(AD² + DE²) = √(${spec.s}² + ${spec.t}²)。\n所以 △EAF 是等腰直角三角形，EF = √2 · AE = ${spec.ans}。`,
+        level: 4, tag: '旋转', fig: figSquareRotateModel({ s: spec.s, t: spec.t }),
+      });
+    },
+  },
+  {
+    id: 'geoEquilateralInner', level: 4, tag: '旋转',
+    build(rng) {
+      const k = pick(rng, [1, 2, 3, 4, 5]);
+      const pa = 3 * k, pb = 4 * k, pc = 5 * k;
+      return buildChoice(rng, {
+        stem: `如图，等边 △ABC 内一点 P，PA = ${pa}，PB = ${pb}，PC = ${pc}，则 ∠APB 的度数为（ ）`,
+        correct: '150°',
+        wrongs: ['90°', '120°', '135°', '60°'],
+        explain: `解：将 △ABP 绕点 B 顺时针旋转 60° 得到 △CBP′。\n则 BP′ = BP = ${pb}，∠PBP′ = 60°，△BPP′ 是等边三角形，PP′ = ${pb}；P′C = PA = ${pa}。\n在 △PP′C 中，${pa}² + ${pb}² = ${pc}² = PC²，所以 ∠PP′C = 90°。\n∠APB = ∠BP′C = ∠BP′P + ∠PP′C = 60° + 90° = 150°。`,
+        level: 4, tag: '旋转', fig: figEquilateralInnerModel({ pa, pb, pc }),
+      });
+    },
+  },
+  {
+    id: 'geoRotateRightTriangle', level: 4, tag: '旋转',
+    build(rng) {
+      const a = pick(rng, [2, 3, 4, 5, 6]);
+      return buildChoice(rng, {
+        stem: `如图，在 Rt△ABC 中，∠ACB = 90°，AC = ${a}，将 △ABC 绕点 C 逆时针旋转 90° 得到 △A′B′C，连接 AA′，则 AA′ 的长为（ ）`,
+        correct: `${a}√2`,
+        wrongs: [`${a}`, `${a}√3`, `${2 * a}`, `${a}√2/2`],
+        explain: `解：由旋转性质得 CA′ = CA = ${a}，∠ACA′ = 90°。\n所以 △CAA′ 是等腰直角三角形，AA′ = √(CA² + CA′²) = √(${a}² + ${a}²) = ${a}√2。`,
+        level: 4, tag: '旋转', fig: figRightRotate90({ a, b: a }),
+      });
+    },
+  },
+  {
+    id: 'geoParabolaTriangleArea', level: 4, tag: '二次函数',
+    build(rng) {
+      const [p, q] = pick(rng, [[-1, 3], [-2, 3], [1, -3], [-1, 2], [2, -2], [-3, 1], [2, -3], [-2, 4]]);
+      const b = -(p + q), c = p * q;
+      const area = Math.abs(q - p) * Math.abs(c) / 2;
+      return buildFill({
+        stem: `如图，抛物线 y = ${quadExpr(1, b, c)} 与 x 轴交于 A、B 两点，与 y 轴交于点 C，则 △ABC 的面积为 ______`,
+        answers: [String(area)],
+        explain: `解：令 y = 0，得 x² ${b >= 0 ? '+ ' + b : '− ' + Math.abs(b)}x ${c >= 0 ? '+ ' + c : '− ' + Math.abs(c)} = 0，即 (x − ${num(p)})(x − ${num(q)}) = 0，\n所以 A(${num(p)}, 0)，B(${num(q)}, 0)，AB = ${Math.abs(q - p)}。\n令 x = 0，得 C(0, ${num(c)})，OC = ${Math.abs(c)}。\nS△ABC = ½ × AB × OC = ½ × ${Math.abs(q - p)} × ${Math.abs(c)} = ${area}。`,
+        level: 4, tag: '二次函数', fig: figParabolaRich({ a: 1, b, c, vertex: true, intercepts: true }),
+      });
+    },
+  },
+  {
+    id: 'geoHyperbolaTriangle', level: 4, tag: '反比例函数',
+    build(rng) {
+      const a = pick(rng, [1, 2, 3, 4, 5]);
+      const b = pick(rng, [2, 4, 6]);
+      const k = a * b, half = k / 2;
+      return buildChoice(rng, {
+        stem: `如图，点 P(${a}, ${b}) 在反比例函数 y = k/x 的图象上，过 P 作 PA ⊥ x 轴于点 A，则 k 的值与 △POA 的面积为（ ）`,
+        correct: `k = ${k}，面积为 ${half}`,
+        wrongs: [
+          `k = ${k}，面积为 ${k}`,
+          `k = ${k}，面积为 ${a + b}`,
+          `k = ${a + b}，面积为 ${half}`,
+          `k = ${2 * k}，面积为 ${half}`,
+        ],
+        explain: `解：点 P(${a}, ${b}) 在 y = k/x 上，所以 k = x·y = ${a} × ${b} = ${k}。\nPA ⊥ x 轴，PA = ${b}，OA = ${a}，\nS△POA = ½ × OA × PA = ½ × ${a} × ${b} = ${half}（也等于 ½|k|）。`,
+        level: 4, tag: '反比例函数', fig: figHyperbolaRich({ k, points: [{ x: a, y: b, label: 'P' }] }),
+      });
+    },
+  },
+];
+
 for (const tpl of MATH_TEMPLATES) registerQuestionGenerator('math', tpl);
+for (const tpl of ADVANCED_TEMPLATES) registerQuestionGenerator('math', tpl);
 
 // ---------- 统一抽取入口 ----------
 export function getGenerators(subject = 'math') {

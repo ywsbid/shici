@@ -665,3 +665,94 @@ export function figProbabilityArea() {
     ${txt(cx, cy + 4, 'A', 'middle', 12)}
   `);
 }
+
+// ---------- 自动出题用的参数化几何图 ----------
+export function figDiameterChord({ r = 5, oe = 3 } = {}) {
+  const O = [110, 76], R = 46;
+  const ox = O[0] - (oe / r) * R;
+  const half = Math.sqrt(Math.max(0, r * r - oe * oe)) / r * R;
+  const A = [O[0] - R, O[1]], B = [O[0] + R, O[1]];
+  const E = [ox, O[1]], C = [ox, O[1] - half], D = [ox, O[1] + half];
+  return wrap(`<circle cx="${O[0]}" cy="${O[1]}" r="${R}"/>
+    ${sLine(...A, ...B)}${sLine(...C, ...D, { w: 1.6 })}${sLine(...O, ...E, { dash: true })}
+    ${sRightMark(E[0], E[1], C[0], C[1], B[0], B[1])}
+    ${dot(...O)}${dot(...A)}${dot(...B)}${dot(...C)}${dot(...D)}${dot(...E)}
+    ${txt(A[0] - 4, A[1] + 12, 'A', 'middle', 10)}${txt(B[0] + 4, B[1] + 12, 'B', 'middle', 10)}
+    ${txt(C[0] + 5, C[1] - 4, 'C', 'start', 10)}${txt(D[0] + 5, D[1] + 10, 'D', 'start', 10)}
+    ${txt(E[0] + 3, E[1] - 5, 'E', 'start', 10)}${txt(O[0] + 5, O[1] - 5, 'O', 'start', 10)}
+  `);
+}
+
+export function figRightTriangleIncircle({ a = 6, b = 8, c = 10 } = {}) {
+  const u = Math.min(140 / Math.max(a, b), 88 / Math.max(a, b, c));
+  const C = [54, 122], A = [54, 122 - a * u], B = [54 + b * u, 122];
+  const r = (a + b - c) / 2;
+  const I = [C[0] + r * u, C[1] - r * u];
+  return wrap(`${sLine(...C, ...A)}${sLine(...C, ...B)}${sLine(...A, ...B)}
+    <circle cx="${I[0].toFixed(1)}" cy="${I[1].toFixed(1)}" r="${(r * u).toFixed(1)}"/>
+    ${sRightMark(C[0], C[1], A[0], A[1], B[0], B[1])}
+    ${dot(...A)}${dot(...B)}${dot(...C)}${dot(...I)}
+    ${txt(A[0] - 5, A[1] + 4, 'A', 'end', 10)}${txt(B[0] + 4, B[1] + 4, 'B', 'start', 10)}${txt(C[0] - 5, C[1] + 4, 'C', 'end', 10)}
+    ${txt(I[0] + 4, I[1] + 3, 'I', 'start', 10)}
+  `);
+}
+
+export function figSquareRotateModel({ s = 2, t = 1 } = {}) {
+  const w = 60;
+  const A = [70, 40], B = [70 + w, 40], C = [70 + w, 40 + w], D = [70, 40 + w];
+  const E = [70 + (t / s) * w, 40 + w];
+  const F = [70 + w, 40 - (t / s) * w];
+  return wrap(`${sPoly([A, B, C, D])}${sLine(...A, ...E, { dash: true })}${sLine(...A, ...F, { dash: true })}${sLine(...E, ...F, { w: 1.6 })}
+    ${dot(...A)}${dot(...B)}${dot(...C)}${dot(...D)}${dot(...E)}${dot(...F)}
+    ${txt(A[0] - 4, A[1] - 4, 'A', 'end', 10)}${txt(B[0] + 4, B[1] - 4, 'B', 'start', 10)}
+    ${txt(C[0] + 4, C[1] + 10, 'C', 'start', 10)}${txt(D[0] - 4, D[1] + 10, 'D', 'end', 10)}
+    ${txt(E[0], E[1] + 13, 'E', 'middle', 10)}${txt(F[0] + 4, F[1] - 3, 'F', 'start', 10)}
+  `);
+}
+
+export function figEquilateralInnerModel({ pa = 3, pb = 4, pc = 5 } = {}) {
+  const A = [110, 25], B = [60, 112], C = [160, 112];
+  const P = [104, 82], Pp = [146, 112];
+  return wrap(`${sPoly([A, B, C])}
+    ${sLine(...P, ...A)}${sLine(...P, ...B)}${sLine(...P, ...C)}
+    ${sPoly([C, B, Pp], { dash: true })}${sLine(...P, ...Pp, { dash: true })}
+    ${dot(...A)}${dot(...B)}${dot(...C)}${dot(...P)}${dot(...Pp)}
+    ${txt(A[0], A[1] - 6, 'A', 'middle', 10)}${txt(B[0] - 9, B[1] + 7, 'B', 'middle', 10)}${txt(C[0] + 9, C[1] + 7, 'C', 'middle', 10)}
+    ${txt(P[0] - 2, P[1] - 5, 'P', 'end', 10)}${txt(Pp[0] + 4, Pp[1] - 4, 'P′', 'start', 10)}
+    ${txt(110, 142, `PA=${numLabel(pa)}  PB=${numLabel(pb)}  PC=${numLabel(pc)}`, 'middle', 9)}
+  `);
+}
+
+export function figRightRotate90({ a = 3, b = 4 } = {}) {
+  const u = 26 / Math.max(a, b, 1);
+  const C = [90, 108];
+  const A = [90, 108 - a * u], B = [90 + b * u, 108];
+  const A2 = [90 - a * u, 108], B2 = [90, 108 - b * u];
+  return wrap(`${sPoly([A, B, C])}${sPoly([A2, B2, C], { dash: true })}
+    ${sLine(...A, ...A2, { dash: true, op: 0.8 })}
+    ${sRightMark(C[0], C[1], A[0], A[1], B[0], B[1])}
+    ${dot(...A)}${dot(...B)}${dot(...C)}${dot(...A2)}${dot(...B2)}
+    ${txt(A[0] - 5, A[1] + 3, 'A', 'end', 10)}${txt(B[0] + 4, B[1] + 5, 'B', 'start', 10)}${txt(C[0] - 5, C[1] + 5, 'C', 'end', 10)}
+    ${txt(A2[0] - 4, A2[1] + 8, 'A′', 'end', 10)}${txt(B2[0] + 3, B2[1] - 4, 'B′', 'start', 10)}
+  `);
+}
+
+export function figCircleTwoTangents({ angle = 50 } = {}) {
+  const O = [76, 80], R = 32;
+  const half = angle / 2;
+  const op = R / Math.sin(half * Math.PI / 180);
+  const P = [O[0] + op, O[1]];
+  const th = (90 - half) * Math.PI / 180;
+  const A = [O[0] + R * Math.cos(th), O[1] - R * Math.sin(th)];
+  const B = [O[0] + R * Math.cos(th), O[1] + R * Math.sin(th)];
+  const C = [O[0] - R, O[1]];
+  return wrap(`<circle cx="${O[0]}" cy="${O[1]}" r="${R}"/>
+    ${sLine(...P, ...A)}${sLine(...P, ...B)}${sLine(...O, ...A, { op: 0.6 })}${sLine(...O, ...B, { op: 0.6 })}
+    ${sLine(...O, ...P, { dash: true, op: 0.6 })}
+    ${sLine(...C, ...A, { op: 0.55 })}${sLine(...C, ...B, { op: 0.55 })}
+    ${sAngle(P[0], P[1], A[0], A[1], B[0], B[1], 14, `${numLabel(angle)}°`)}
+    ${dot(...O)}${dot(...A)}${dot(...B)}${dot(...P)}${dot(...C)}
+    ${txt(O[0] - 5, O[1] - 5, 'O', 'end', 10)}${txt(A[0] - 4, A[1] - 5, 'A', 'end', 10)}${txt(B[0] - 4, B[1] + 10, 'B', 'end', 10)}
+    ${txt(P[0] + 4, P[1] + 5, 'P', 'start', 10)}${txt(C[0], C[1] + 14, 'C', 'middle', 10)}
+  `);
+}

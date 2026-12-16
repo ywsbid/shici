@@ -45,7 +45,7 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 
 注意：
 - 不执行 `cap copy android` 的话 APK 里仍是旧前端。
-- 包名 `com.studypad.app`，版本 `versionName 2.0 / versionCode 12`（见 `android/app/build.gradle`）。
+- 包名 `com.studypad.app`，版本 `versionName 2.1 / versionCode 13`（见 `android/app/build.gradle`）。
 - 用户要求：没说打包就不要打包。
 
 ## 发版 / 检查更新

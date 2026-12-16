@@ -6,7 +6,7 @@
 ## 一、当前状态（最重要）
 
 - 应用：**墨知 / MoZhi**（原拾词），纯静态前端 + Capacitor 6 安卓壳；包名 `com.studypad.app`（覆盖安装不丢数据）。
-- 版本：`2.0 / versionCode 12`（`main.js` 的 `APP_VERSION_NAME/CODE`、`build.gradle`、`version.json`、`CHANGELOG` 首条一致，单测会检查）。
+- 版本：`2.1 / versionCode 13`（`main.js` 的 `APP_VERSION_NAME/CODE`、`build.gradle`、`version.json`、`CHANGELOG` 首条一致，单测会检查）。
 - 源码：`~/workspace/studypad/`（改这里）；安卓工程：`~/workspace/studypad-app/`（`www/` 与 `android/` 只由脚本同步）。
 - APK：`~/workspace/墨知.apk`（v1.9 构建）。v1.9 主要变化：提示条改为深色实底单行、样式去除 color-mix 兼容旧 WebView、选择层原位展开、语法练习接入统计与错题本、听音选义、数学知识点速查、深色模式、按单元重置进度、导出分享、背词滑动、操作保持滚动位置。
 - GitHub：`ywsbid/shici`，分支 `main`；远端最新提交 `bcc7ca6`（补齐测试/AGENTS/favicon）。

@@ -13,6 +13,25 @@ const IRREGULAR_PLURAL = { child: 'children', man: 'men', woman: 'women', person
 const IRREGULAR_PLURAL_SINGULAR = { people: 'a person', children: 'a child', men: 'a man', women: 'a woman', feet: 'a foot', teeth: 'a tooth', mice: 'a mouse', geese: 'a goose' };
 const SINGULAR_S_WORDS = new Set(['news', 'maths', 'physics', 'politics', 'ethics', 'means', 'series', 'species', 'class', 'glass', 'dress', 'bus', 'yes', 'this', 'that', 'is', 'was', 'has', 'does', 'us', 'his', 'its', 'ours', 'theirs', 'yours']);
 const CAT_LABEL = { grammar: '语法', semantic: '语义', structure: '结构', wording: '搭配', mechanics: '格式' };
+const COMMON_ADJS = new Set(('good bad nice big small happy sad new old fast slow beautiful important different easy hard difficult interesting boring useful helpful kind friendly careful careless busy free tired hungry thirsty hot cold warm cool young tall short long high low great fine right wrong same sure ready sorry afraid glad lucky healthy safe dangerous quiet loud clean dirty bright dark strong weak rich poor cheap expensive early late simple popular famous modern real true full empty open close best better worse').split(/\s+/));
+const LINK_VERBS = new Set(['be', 'am', 'is', 'are', 'was', 'were', 'been', 'being', 'feel', 'look', 'seem', 'become', 'get', 'grow', 'turn', 'sound', 'smell', 'taste', 'stay', 'remain', 'keep', 'appear']);
+const CAUSATIVE = new Set(['let', 'make', 'help', 'have', 'see', 'hear', 'watch', 'feel']);
+const INTERJECTIONS = new Set(['yes', 'ok', 'okay', 'hi', 'hello', 'thanks', 'sorry', 'oh', 'ah', 'wow']);
+const SUBORDINATORS = new Set(['and', 'but', 'or', 'so', 'because', 'if', 'when', 'while', 'although', 'though', 'that', 'which', 'who', 'whom', 'whose', 'where', 'since', 'unless', 'until', 'after', 'before', 'as']);
+const IRREGULAR_VERBS = {
+  said: 'say', went: 'go', saw: 'see', did: 'do', had: 'have', made: 'make', took: 'take', came: 'come',
+  gave: 'give', wrote: 'write', written: 'write', ate: 'eat', eaten: 'eat', ran: 'run', sat: 'sit', stood: 'stand',
+  slept: 'sleep', spoke: 'speak', spoken: 'speak', bought: 'buy', brought: 'bring', thought: 'think',
+  taught: 'teach', caught: 'catch', found: 'find', felt: 'feel', kept: 'keep', left: 'leave', lost: 'lose',
+  met: 'meet', paid: 'pay', put: 'put', read: 'read', sent: 'send', spent: 'spend', told: 'tell', won: 'win',
+  knew: 'know', known: 'know', grew: 'grow', grown: 'grow', drew: 'draw', drawn: 'draw', flew: 'fly',
+  flown: 'fly', drank: 'drink', drunk: 'drink', sang: 'sing', sung: 'sing', swam: 'swim', swum: 'swim',
+  began: 'begin', begun: 'begin', broke: 'break', broken: 'break', chose: 'choose', chosen: 'choose',
+  drove: 'drive', driven: 'drive', fell: 'fall', fallen: 'fall', forgot: 'forget', forgotten: 'forget',
+  got: 'get', gotten: 'get', heard: 'hear', held: 'hold', hid: 'hide', hidden: 'hide', rode: 'ride',
+  ridden: 'ride', rose: 'rise', risen: 'rise', sold: 'sell', shook: 'shake', shown: 'show', wore: 'wear',
+  worn: 'wear', threw: 'throw', thrown: 'throw', understood: 'understand', woke: 'wake',
+};
 const BARE_VERB_AFTER_BE = new Set(['agree', 'disagree', 'know', 'understand', 'believe', 'want', 'need', 'like', 'love', 'hope', 'wish', 'think', 'feel']);
 
 function buildIndex(words) {
@@ -68,6 +87,7 @@ function isVerb(tok, idx) {
 function verbBase(tok, idx) {
   const t = String(tok || '').toLowerCase();
   if (!t || isVerb(t, idx)) return isVerb(t, idx) ? t : '';
+  if (IRREGULAR_VERBS[t]) return IRREGULAR_VERBS[t];
   const cands = [];
   if (/ies$/.test(t)) cands.push(t.slice(0, -3) + 'y');
   if (/(ses|xes|zes|ches|shes|oes)$/.test(t)) cands.push(t.slice(0, -2));
@@ -103,7 +123,7 @@ function isVerbForm(tok, idx) {
 function isSingularSubject(tok, idx) {
   const t = String(tok || '').toLowerCase();
   if (!t || t.length < 2) return false;
-  if (['i', 'you', 'we', 'they', 'people', 'police', 'cattle'].includes(t)) return false;
+  if (['i', 'you', 'we', 'they', 'people', 'police', 'cattle', 'me', 'him', 'her', 'us', 'them'].includes(t)) return false;
   if (MODALS.has(t) || BE_VERBS.has(t) || DETS.has(t) || PREPOSITIONS.has(t)) return false;
   if (/n't$/.test(t)) return false;
   if (isPluralSubject(t, idx)) return false;
@@ -112,6 +132,43 @@ function isSingularSubject(tok, idx) {
   if (isVerb(t, idx)) return false;
   if (/^[a-z][a-z'\-]*$/.test(t)) return true;
   return false;
+}
+
+function isAdjective(tok, idx) {
+  const t = String(tok || '').toLowerCase();
+  if (!t) return false;
+  if (COMMON_ADJS.has(t)) return true;
+  const w = idx.get(t);
+  return !!(w && /adj\./i.test(w.pos || ''));
+}
+
+// 未知词（词典里查不到、也不在常见小词里）当作名词/内容词候选
+function isNounLike(tok, idx) {
+  const t = String(tok || '').toLowerCase();
+  if (!t) return false;
+  if (isNoun(t, idx)) return true;
+  if (idx.get(t) || COMMON_VERBS.has(t) || DETS.has(t) || PREPOSITIONS.has(t) || MODALS.has(t) ||
+      BE_VERBS.has(t) || COMMON_ADJS.has(t) || LINK_VERBS.has(t) || SUBORDINATORS.has(t) || INTERJECTIONS.has(t)) return false;
+  if (/ly$/.test(t)) return false;
+  return /^[a-z][a-z'\-]{1,}$/.test(t);
+}
+
+// 是否是分句里的谓语动词（排除原形不定式、情态动词后、进行/过去分词）
+function isFiniteVerb(tok, idx, prev) {
+  const t = String(tok || '').toLowerCase();
+  if (!t) return null;
+  if (['is', 'am', 'are', 'was', 'were'].includes(t)) return t;
+  if (MODALS.has(t) || BE_VERBS.has(t)) return null;
+  if (prev && (PREPOSITIONS.has(prev) && prev === 'to' || MODALS.has(prev) || BE_VERBS.has(prev) || /n't$/.test(prev))) return null;
+  if (/(ing|ed)$/.test(t)) return null;
+  if (IRREGULAR_VERBS[t]) return t;
+  if (isVerb(t, idx)) return t;
+  // 三单动词：knows / plays / studies
+  if (/(s|es)$/.test(t)) {
+    const base = verbBase(t, idx);
+    if (base && isVerb(base, idx)) return t;
+  }
+  return null;
 }
 
 function pluralOf(w) {
@@ -263,9 +320,9 @@ export function analyzeSentence(sentence, word, words = []) {
         const right = (nx === 'was' || nx === 'were') ? 'was' : 'is';
         if (nx !== right) add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，be 动词要用 ${right}，不用 ${next.raw}。`, 20);
       }
-    } else if (nx === "don't" && isSingularSubject(low, idx)) {
+    } else if (nx === "don't" && isSingularSubject(low, idx) && !(ts[i - 1] && PREPOSITIONS.has(ts[i - 1].low))) {
       add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，否定要用 doesn't，不用 don't。`, 20);
-    } else if (!BE_VERBS.has(nx) && !MODALS.has(nx) && isVerb(nx, idx) && !/(s|ed|ing)$/.test(nx) && isSingularSubject(low, idx)) {
+    } else if (!BE_VERBS.has(nx) && !MODALS.has(nx) && isVerb(nx, idx) && !/(s|ed|ing)$/.test(nx) && isSingularSubject(low, idx) && !(ts[i - 1] && PREPOSITIONS.has(ts[i - 1].low))) {
       add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，动词要用三单形式 ${thirdPerson(nx)}，不用 ${next.raw}。`, 20);
     }
   });
@@ -463,6 +520,89 @@ export function analyzeSentence(sentence, word, words = []) {
   if (/\s{2,}/.test(s)) add('warn', 'mechanics', '有多余空格', '单词之间只保留一个空格。', 3);
   if (/\s+[,.;!?]/.test(s)) add('warn', 'mechanics', '标点前有空格', '标点要紧跟在前一个单词后面，不加空格。', 3);
   if (/(^|\s)(\w+)\s+\2(\s|$)/i.test(s)) add('warn', 'mechanics', '有重复的单词', '相邻两个词一样，检查是不是写重了。', 3);
+
+  // 16b. 冠词 a/an 后面必须接名词（形容词可以），不能直接接介词/动词/连词
+  ts.forEach((t, i) => {
+    if (t.low !== 'a' && t.low !== 'an') return;
+    const next = ts[i + 1];
+    if (!next) return;
+    const bad = PREPOSITIONS.has(next.low) || MODALS.has(next.low) || BE_VERBS.has(next.low) ||
+      isVerb(next.low, idx) || SUBORDINATORS.has(next.low) || INTERJECTIONS.has(next.low);
+    if (bad) {
+      add('error', 'grammar', `冠词后面不能接 ${next.raw}：${t.raw} ${next.raw}`, `「${t.raw}」后面要接名词（或形容词+名词），不能直接接 ${next.raw}。`, 14);
+    }
+  });
+
+  // 16c. 中间插进来的口语词（yes / ok / hello 等）
+  ts.forEach((t, i) => {
+    if (!INTERJECTIONS.has(t.low)) return;
+    if (i === 0) return;
+    const prev = ts[i - 1];
+    const next = ts[i + 1];
+    const before = s.slice(prev.index + prev.raw.length, t.index);
+    const after = next ? s.slice(t.index + t.raw.length, next.index) : '';
+    const atClauseBreak = /[.!?;:]/.test(before) || /^\s*[,.!?;:]/.test(after);
+    if (atClauseBreak) return;
+    if (!next) return;
+    add('warn', 'grammar', `口语词 ${t.raw} 不能直接插在句子中间`, `「${t.raw}」是口语应答词，不适合直接放在句子里；删掉它，或单独成句（如 Yes, ...）。`, 8);
+  });
+
+  // 16d. 实义动词后面直接跟形容词（缺 be 或应改副词）
+  ts.forEach((t, i) => {
+    const next = ts[i + 1];
+    if (!next) return;
+    if (!isAdjective(next.low, idx)) return;
+    if (LINK_VERBS.has(t.low)) return;
+    const prev = ts[i - 1];
+    const prevLow = prev ? prev.low : '';
+    const isFin = isFiniteVerb(t.low, idx, prevLow);
+    if (!isFin) return;
+    add('error', 'grammar', `动词 ${t.raw} 后面不能直接跟形容词 ${next.raw}`, `「${next.raw}」是形容词，不能直接跟在动词 ${t.raw} 后面；需要加 be 动词，或把形容词改成副词。`, 12);
+  });
+
+  // 16e. 连续堆多个名词（中间没有介词/连词/动词）
+  let runStart = -1;
+  const flushRun = end => {
+    if (runStart >= 0 && end - runStart >= 3) {
+      const words = ts.slice(runStart, end).map(x => x.raw).join(' ');
+      add('warn', 'structure', `连续名词堆叠：${words}`, `几个名词直接堆在一起，缺少介词、连词或动词把它们连起来。`, 12);
+    }
+    runStart = -1;
+  };
+  ts.forEach((t, i) => {
+    if (isNounLike(t.low, idx)) {
+      if (runStart < 0) runStart = i;
+    } else {
+      flushRun(i);
+    }
+  });
+  flushRun(ts.length);
+
+  // 16f. 一个分句里出现多个谓语动词（缺连词 / to）
+  const finite = [];
+  ts.forEach((t, i) => {
+    const prev = ts[i - 1];
+    const f = isFiniteVerb(t.low, idx, prev ? prev.low : '');
+    if (f) finite.push({ i, t, f });
+  });
+  for (let k = 1; k < finite.length; k++) {
+    const a = finite[k - 1], b = finite[k];
+    if (b.i === a.i) continue;
+    // 中间有连词 / 从属连词 / 主语代词（宾语从句）/ 标点，视为合法
+    let hasLink = false;
+    for (let j = a.i + 1; j < b.i; j++) {
+      const low = ts[j].low;
+      if (SUBORDINATORS.has(low) || ['i', 'you', 'he', 'she', 'it', 'we', 'they'].includes(low)) { hasLink = true; break; }
+      const gap = s.slice(ts[j - 1].index + ts[j - 1].raw.length, ts[j].index);
+      if (/[.!?;:,]/.test(gap)) { hasLink = true; break; }
+    }
+    if (hasLink) continue;
+    if (CAUSATIVE.has(a.f)) continue;
+    // "is know" 这类 be+动词原形已由规则 9 处理，不重复报
+    if (['is', 'am', 'are', 'was', 'were'].includes(a.f) && b.i === a.i + 1) continue;
+    add('error', 'grammar', `一个分句里出现多个谓语动词：${a.t.raw} / ${b.t.raw}`, `「${a.t.raw}」和「${b.t.raw}」都是谓语动词，中间缺少连词（and / but）或 to 等连接，不能直接连在一起。`, 18);
+    break;
+  }
 
   // 17. 缺少谓语动词
   const hasPredicate = tokens.some(t => BE_VERBS.has(t) || MODALS.has(t) || isVerbForm(t, idx) || /ed$/.test(t) || /ing$/.test(t));

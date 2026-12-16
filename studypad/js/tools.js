@@ -1,6 +1,8 @@
 // 工具模块：函数绘图等小工具。由 main.js 注入依赖（el/esc/setTop/show/toast/app/renderHome）
 import { grammarTopics } from './data-grammar.js';
 import { analyzeSentence, autoFixSentence, posTip, patternFor } from './sentence-check.js';
+import { chemUnits } from './data-chemistry.js';
+import { ATOMIC_MASS, formulaInfo, balanceEquation, searchKnowledge } from './chem-reactor.js';
 
 export function mountTools(api) {
   const { el, esc, setTop, show, toast, app } = api;
@@ -520,8 +522,119 @@ export function mountTools(api) {
     show(view);
   }
 
+  const chemPretty = f => esc(f).replace(/(\d+)/g, '<sub>$1</sub>');
+  const chemEqPretty = r => {
+    const fmt = list => list.map(t => `${t.coeff > 1 ? t.coeff : ''}${chemPretty(t.formula)}`).join(' + ');
+    return `${fmt(r.terms.filter(t => t.side === 'left'))} <b>=</b> ${fmt(r.terms.filter(t => t.side === 'right'))}`;
+  };
+
+  function renderChemReactor() {
+    setTop('化学反应器', '化学式 / 方程式', () => renderToolsHome());
+    const examples = [
+      { label: 'H2O', val: 'H2O' }, { label: 'CO2', val: 'CO2' }, { label: 'Ca(OH)2', val: 'Ca(OH)2' },
+      { label: 'CuSO4', val: 'CuSO4' }, { label: 'Fe2(SO4)3', val: 'Fe2(SO4)3' }, { label: 'NH4NO3', val: 'NH4NO3' },
+      { label: 'H2 + O2', val: 'H2 + O2 = H2O' }, { label: 'Fe + O2', val: 'Fe + O2 = Fe3O4' },
+      { label: 'H2O2 制氧气', val: 'H2O2 —MnO2→ H2O + O2' }, { label: 'KMnO4 分解', val: 'KMnO4 = K2MnO4 + MnO2 + O2' },
+      { label: 'CH4 燃烧', val: 'CH4 + O2 = CO2 + H2O' }, { label: 'CaCO3 + HCl', val: 'CaCO3 + HCl = CaCl2 + H2O + CO2' },
+    ];
+    const massKeys = ['H', 'C', 'N', 'O', 'Na', 'Mg', 'Al', 'Si', 'P', 'S', 'Cl', 'K', 'Ca', 'Mn', 'Fe', 'Cu', 'Zn', 'Ag', 'I', 'Ba', 'Hg', 'Pb'];
+    const view = el(`
+      <section class="view chem-reactor-view">
+        <div class="card cr-input-card">
+          <div class="eyebrow">输入化学式或化学方程式</div>
+          <input class="search-input cr-input" id="crInput" placeholder="例如 H2O 或 H2 + O2 = H2O" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button class="btn primary" id="crRun" style="margin-top:10px">解析 / 配平</button>
+          <div class="cr-examples">
+            ${examples.map(e => `<button class="chip cr-ex" data-val="${esc(e.val)}">${esc(e.label)}</button>`).join('')}
+          </div>
+        </div>
+        <div id="crResult"></div>
+        <div id="crKb"></div>
+        <details class="card cr-mass-card">
+          <summary>常用相对原子质量</summary>
+          <div class="cr-mass-grid">
+            ${massKeys.map(k => `<span><b>${k}</b> ${ATOMIC_MASS[k]}</span>`).join('')}
+          </div>
+        </details>
+      </section>
+    `);
+    const input = view.querySelector('#crInput');
+    const resultBox = view.querySelector('#crResult');
+    const kbBox = view.querySelector('#crKb');
+    const renderKb = terms => {
+      const kb = searchKnowledge(chemUnits, terms);
+      if (!kb.points.length && !kb.questions.length) {
+        kbBox.innerHTML = `<div class="section-label"><h2>知识库关联</h2><span class="tiny">0 条</span></div>
+          <div class="card"><div class="row"><div class="grow"><div class="meta">题库里暂时没有找到包含 ${esc(terms.join('、'))} 的知识点或题目。</div></div></div></div>`;
+        return;
+      }
+      kbBox.innerHTML = `
+        <div class="section-label"><h2>知识库关联</h2><span class="tiny">${kb.points.length} 知识点 · ${kb.questions.length} 题</span></div>
+        ${kb.points.length ? `<div class="card cr-kb-points">
+          ${kb.points.slice(0, 8).map(p => `<div class="cr-kb-point"><span class="q-tag">第 ${p.unit} 单元</span><div>${esc(p.text)}</div></div>`).join('')}
+          ${kb.points.length > 8 ? `<div class="row"><div class="grow"><div class="meta">还有 ${kb.points.length - 8} 条相关知识，可到「化学」科目查看全部知识点。</div></div></div>` : ''}
+        </div>` : ''}
+        ${kb.questions.length ? `<div class="card cr-kb-qs">
+          ${kb.questions.slice(0, 6).map(q => `<details class="cr-kb-q"><summary><span class="q-tag">${esc(q.kind)}</span> ${esc(q.stem)}</summary><div class="cr-kb-ans">${esc(q.answer)}</div></details>`).join('')}
+        </div>` : ''}
+      `;
+    };
+    const run = () => {
+      const raw = input.value.trim();
+      if (!raw) { toast('先输入化学式或方程式'); return; }
+      const isEq = /[=＝→]|->/.test(raw) || /—[^—]*→/.test(raw);
+      if (isEq) {
+        const r = balanceEquation(raw);
+        if (!r.ok) {
+          resultBox.innerHTML = `<div class="card cr-err">${esc(r.error)}</div>`;
+          kbBox.innerHTML = '';
+          return;
+        }
+        const terms = [...new Set(r.terms.filter(t => t.side === 'right').map(t => t.formula))];
+        resultBox.innerHTML = `
+          <div class="section-label"><h2>配平结果</h2><span class="tiny">${r.already ? '已是最简整数比' : '已自动配平'}</span></div>
+          <div class="card cr-eq-card">
+            <div class="cr-eq-line">${chemEqPretty(r)}</div>
+            ${r.condition ? `<div class="cr-eq-meta">条件：${esc(r.condition)}</div>` : ''}
+            <div class="cr-eq-meta">${r.type ? `反应类型（按形式判断）：${esc(r.type)} · ` : ''}反应前后各元素原子个数守恒</div>
+            <div class="cr-eq-masses">
+              ${r.terms.map(t => `<span class="cr-mass-item">${t.coeff > 1 ? t.coeff : ''}${chemPretty(t.formula)}<small>${t.mr}${t.coeff > 1 ? ' × ' + t.coeff + ' = ' + t.totalMass : ''}</small></span>`).join('')}
+            </div>
+            <div class="cr-eq-meta">质量比：${esc(r.massRatio)}</div>
+            ${r.already ? '' : `<div class="cr-eq-orig">原式：${esc(raw)}</div>`}
+          </div>`;
+        renderKb(terms);
+      } else {
+        let info;
+        try { info = formulaInfo(raw); } catch (e) {
+          resultBox.innerHTML = `<div class="card cr-err">${esc((e && e.message) || '化学式解析失败')}</div>`;
+          kbBox.innerHTML = '';
+          return;
+        }
+        resultBox.innerHTML = `
+          <div class="section-label"><h2>化学式解析</h2><span class="tiny">相对分子质量 ${info.mr}</span></div>
+          <div class="card cr-formula-card">
+            <div class="cr-formula-head">
+              <span class="cr-formula">${chemPretty(info.formula)}</span>
+              <span class="cr-mr">Mr = ${info.mr}</span>
+            </div>
+            <div class="cr-el-table">
+              ${info.elements.map(e => `<div class="cr-el-row"><span class="cr-el-sym">${e.el}</span><span>原子个数 <b>${e.count}</b></span><span>质量 <b>${e.mass}</b></span><span>质量分数 <b>${e.percent}%</b></span></div>`).join('')}
+            </div>
+            <div class="cr-eq-meta">元素质量比 ${esc(info.ratioElements.join(' : '))} = ${esc(info.ratio)}</div>
+          </div>`;
+        renderKb([info.formula]);
+      }
+    };
+    view.querySelector('#crRun').addEventListener('click', run);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+    view.querySelectorAll('.cr-ex').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.val; run(); }));
+    show(view);
+  }
+
   const TOOLS = [
     { id: 'random', name: '随机题目', desc: '各科随机抽题，每次都不一样', mark: '?', render: renderRandomTool },
+    { id: 'chem', name: '化学反应器', desc: '化学式解析、方程式配平、关联知识点', mark: 'Rx', render: renderChemReactor },
     { id: 'graph', name: '函数绘图', desc: '自定义函数，实时绘制图像', mark: 'ƒ', render: renderGraphTool },
     { id: 'sentence', name: '英语造句', desc: '写句子，检查语法并解析', mark: 'Aa', render: renderSentenceTool },
   ];

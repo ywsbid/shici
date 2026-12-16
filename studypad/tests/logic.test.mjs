@@ -12,7 +12,7 @@ const WORKSPACE = path.resolve(ROOT, '..');
 const { units } = await import('../js/data-part4.js');
 const { mathQuiz } = await import('../js/data-math.js');
 const { grammarTopics } = await import('../js/data-grammar.js');
-const { generateMathQuestions, getGenerators } = await import('../js/question-gen.js');
+const { generateMathQuestions, getGenerators, createRng } = await import('../js/question-gen.js');
 const figures = await import('../js/figures.js');
 const { analyzeSentence, autoFixSentence, posTip } = await import('../js/sentence-check.js');
 const pron = await import('../js/pron-check.js');
@@ -110,6 +110,29 @@ test('content/*.json 合法，且 extra 数据与 manifest 同步', async () => 
   assert.deepEqual(manifest, expected, 'content/manifest.json 与当前内容不一致');
 });
 
+test('化学题库：7 单元 25 题，知识点与选择题合法', async () => {
+  const { chemUnits } = await import('../js/data-chemistry.js');
+  assert.equal(chemUnits.length, 7);
+  const qs = chemUnits.flatMap(u => u.questions);
+  assert.equal(qs.length, 25);
+  assert.equal(new Set(qs.map(q => q.id)).size, qs.length, 'id 唯一');
+  const choices = qs.filter(q => q.type === 'choice');
+  assert.equal(choices.length, 12);
+  for (const u of chemUnits) {
+    assert.ok(u.title && u.points.length >= 8, `知识点 ${u.unit}`);
+    for (const q of u.questions) {
+      assert.ok(q.id && q.stem && (q.answer || q.explain), `字段缺失 ${q.id}`);
+      assert.ok(['基础', '中档', '拔高'].includes(q.levelName), `难度 ${q.id}`);
+      if (q.type === 'choice') {
+        assert.equal(q.options.length, 4);
+        assert.equal(new Set(q.options).size, 4);
+        assert.match(q.answer, /^[A-D]$/);
+        assert.ok(q.explain);
+      }
+    }
+  }
+});
+
 test('压轴例题：数量与 manifest 一致，字段与配图完整', async () => {
   const { mathExamples } = await import('../js/data-math-examples-extra.js');
   assert.equal(mathExamples.length, manifest.examples.total);
@@ -126,8 +149,19 @@ test('压轴例题：数量与 manifest 一致，字段与配图完整', async (
   assert.ok(c.includes('60°'));
 });
 
-test('通用题目生成器：14 个数学模板，多 seed 生成合法且不重复', () => {
-  assert.equal(getGenerators('math').length, 14);
+test('通用题目生成器：模板生成合法且不重复（含进阶几何）', () => {
+  assert.equal(getGenerators('math').length, 23);
+  const geo4 = getGenerators('math').filter(g => g.level === 4 && ['几何', '旋转'].includes(g.tag));
+  assert.ok(geo4.length >= 7, `挑战几何模板数 ${geo4.length}`);
+  for (const g of geo4) {
+    for (const seed of [3, 11, 29]) {
+      const q = g.build(createRng(seed));
+      assert.ok(q && q.stem && q.explain, `${g.id} 生成失败`);
+      assert.ok(q.fig && q.fig.startsWith('<svg') && q.fig.endsWith('</svg>'), `${g.id} 缺配图`);
+      if (q.type === 'choice') { assert.equal(q.options.length, 4); assert.equal(new Set(q.options).size, 4); assert.match(q.answer, /^[A-D]$/); }
+      else assert.ok(q.answers.length > 0);
+    }
+  }
   const all = [];
   for (const seed of [1, 2, 3, 42, 2026]) {
     const qs = generateMathQuestions({ count: 14, seed });
@@ -209,6 +243,19 @@ test('造句分析：关键语法/语义问题优先，参考修改正确', () =
   assert.ok(!sem.issues.some(i => i.category === 'semantic'), '不应再报语义问题');
   assert.ok(sem.issues.some(i => /表语名词缺限定词/.test(i.title)));
   assert.equal(autoFixSentence('My finger is hand.', w('finger'), allWords), 'My finger is a hand.');
+  // 词语堆砌（结构不成立）要扣到低分
+  const junk = analyzeSentence('Happily, banana pople apple is a to flower know yes ok good.', w('flower', 'n.'), allWords);
+  assert.ok(junk.score < 45, `junk score ${junk.score}`);
+  const jt = junk.issues.map(i => i.title).join(' | ');
+  assert.match(jt, /多个谓语动词/);
+  assert.match(jt, /冠词后面不能接 to/);
+  assert.match(jt, /连续名词堆叠/);
+  assert.match(jt, /口语词 yes/);
+  // 合法句子不误伤
+  for (const okSent of ['I like to play football.', 'She wants to go.', 'Let me help you.', 'I think he is right.', 'He said yes.', 'I went to school by bike.']) {
+    const r = analyzeSentence(okSent, w('word'), allWords);
+    assert.ok(!r.issues.some(i => i.weight > 0 && i.title !== '没有用上目标词'), `${okSent} 被误判: ${r.issues.map(i => i.title).join(' | ')}`);
+  }
   const there = analyzeSentence('There have a book on the desk.', w('book'), allWords);
   assert.ok(there.issues.some(i => /There have/.test(i.title)));
 
@@ -249,6 +296,44 @@ test('发音跟读：评分、漏读字母、音节与提示', () => {
   assert.ok(pron.pronTips('three').some(t => t.includes('th')));
   assert.ok(pron.pronTips('phone').some(t => t.includes('ph')));
   assert.ok(pron.scoreLevelLabel('great').includes('很棒'));
+});
+
+test('化学反应器：化学式解析、方程式配平与知识库检索', async () => {
+  const cr = await import('../js/chem-reactor.js');
+  const { chemUnits } = await import('../js/data-chemistry.js');
+  const w = cr.formulaInfo('H2O');
+  assert.equal(w.mr, 18);
+  assert.deepEqual(w.counts, { H: 2, O: 1 });
+  assert.equal(cr.formulaInfo('Ca(OH)2').mr, 74);
+  assert.equal(cr.formulaInfo('Fe2(SO4)3').mr, 400);
+  assert.throws(() => cr.parseFormula('Xx2'));
+  assert.throws(() => cr.parseFormula('H2O)'));
+  assert.throws(() => cr.parseFormula('h2o'));
+  const cases = [
+    ['H2 + O2 = H2O', '2H2 + O2 = 2H2O', true],
+    ['Fe + O2 = Fe3O4', '3Fe + 2O2 = Fe3O4', true],
+    ['KMnO4 = K2MnO4 + MnO2 + O2', '2KMnO4 = K2MnO4 + MnO2 + O2', true],
+    ['CH4 + O2 = CO2 + H2O', 'CH4 + 2O2 = CO2 + 2H2O', true],
+    ['NaOH + HCl = NaCl + H2O', 'NaOH + HCl = NaCl + H2O', false],
+    ['CaCO3 + HCl = CaCl2 + H2O + CO2', 'CaCO3 + 2HCl = CaCl2 + H2O + CO2', true],
+    ['C2H5OH + O2 = CO2 + H2O', 'C2H5OH + 3O2 = 2CO2 + 3H2O', true],
+  ];
+  for (const [input, expected, changed] of cases) {
+    const r = cr.balanceEquation(input);
+    assert.ok(r.ok, `${input} 配平失败: ${r.error}`);
+    assert.equal(r.balanced, expected, input);
+    assert.equal(!r.already, changed, input);
+  }
+  const r2 = cr.balanceEquation('H2O2 —MnO2→ H2O + O2');
+  assert.ok(r2.ok);
+  assert.equal(r2.balanced, '2H2O2 = 2H2O + O2');
+  assert.equal(r2.condition, 'MnO2');
+  assert.equal(cr.balanceEquation('H2 + H2 = O2').ok, false);
+  assert.equal(cr.balanceEquation('H2O = H2O').ok, true);
+  const kb = cr.searchKnowledge(chemUnits, ['H2O']);
+  assert.ok(kb.points.length > 0, 'H2O 应匹配到知识点');
+  const kb2 = cr.searchKnowledge(chemUnits, ['CO2']);
+  assert.ok(kb2.questions.length > 0, 'CO2 应匹配到题目');
 });
 
 test('模块引用与静态文件完整', () => {

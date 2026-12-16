@@ -1,6 +1,7 @@
 import { units } from './data-part4.js';
 import { mathUnits, mathQuiz } from './data-math.js';
 import { mathExamples } from './data-math-examples-extra.js';
+import { chemUnits } from './data-chemistry.js';
 import { grammarTopics } from './data-grammar.js';
 import { generateMathQuestions, getGenerators } from './question-gen.js';
 import { mountTools } from './tools.js';
@@ -32,7 +33,32 @@ const SUBJECTS = {
     wordLabel: '题',
     searchPlaceholder: '搜索题目 / 关键词',
   },
+  chem: {
+    id: 'chem', name: '化学', mark: '化', version: '人教版（2024）',
+    units: chemUnits.map(u => ({
+      unit: u.unit, title: u.title,
+      words: u.questions.map(q => ({ id: q.id, en: '', ph: '', pos: '', cn: q.stem, ex: '', exCn: '', unit: u.unit })),
+    })),
+    unitLabel: '单元',
+    wordLabel: '题',
+    searchPlaceholder: '搜索知识点 / 题目',
+  },
 };
+
+// ---------- 化学数据辅助 ----------
+function chemAllQuestions() {
+  return chemUnits.flatMap(u => u.questions.map(q => ({ ...q, unit: u.unit, unitTitle: u.title })));
+}
+function chemProgress() {
+  const all = chemAllQuestions();
+  return {
+    total: all.length,
+    done: all.filter(q => app.progress[q.id]?.stage >= STAGE.LEARNING).length,
+    right: all.filter(q => (app.progress[q.id]?.ok || 0) > 0).length,
+  };
+}
+function chemProgRight() { return chemProgress().right; }
+function chemWrongCount() { return [...app.wrong].filter(id => id.startsWith('c')).length; }
 
 let curSubjectId = 'en';
 const subject = () => SUBJECTS[curSubjectId];
@@ -83,8 +109,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '2.0';
-const APP_VERSION_CODE = 12;
+const APP_VERSION_NAME = '2.1';
+const APP_VERSION_CODE = 13;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -92,6 +118,16 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v2.1', date: '2026-12-16', title: '化学科目与化学反应器', items: [
+      '新增化学科目：9 上 7 个单元 87 条知识点 + 25 道题（12 道选择自动判分，13 道实验/探究/计算为答案要点卡片）',
+      '化学练习支持做对/没把握记录进度，接入错题本「化学错题」分区与学习报告统计',
+      '新增「化学反应器」工具：化学式解析（相对分子质量、元素质量分数/质量比）、方程式自动配平、反应类型判断、常用相对原子质量、关联知识点与题目',
+      '数学自动出题新增 9 个挑战级模板（垂径、圆周角、内切圆、切线、旋转、二次函数与反比例综合）和「几何挑战 / 函数综合」等预设',
+      '英语造句引擎加强结构检查：多谓语动词、冠词后接错词、连续名词堆叠、口语词插句中等规则，并支持不规则动词',
+      '草稿纸内支持把题目配图作为画布底图，可一键切换显示/隐藏',
+    ],
+  },
   {
     version: 'v2.0', date: '2026-12-16', title: '内容流水线、压轴例题与极简改版', items: [
       '新增内容流水线：加题/加词/加例题改 content/*.json 后运行 npm run content:build 自动校验并追加（只有末尾追加，不影响已有 id 与进度）',
@@ -323,7 +359,11 @@ function masteryOf(w) {
 
 // 错题本/收藏按科目分：数学题 id 以 m 开头，英语词 id 以 u 开头
 function wrongIdsOf(sid = curSubjectId) {
-  return [...app.wrong].filter(id => (sid === 'math' ? id.startsWith('m') : !id.startsWith('m') && !id.startsWith('g')));
+  return [...app.wrong].filter(id => {
+    if (sid === 'math') return id.startsWith('m');
+    if (sid === 'chem') return id.startsWith('c');
+    return !id.startsWith('m') && !id.startsWith('g') && !id.startsWith('c');
+  });
 }
 function grammarWrongCount() {
   return [...app.wrong].filter(id => id.startsWith('g')).length;
@@ -948,6 +988,7 @@ function bindSubjectItems(root) {
       app.study = null;
       app.dictation = null;
       if (b.dataset.subject === 'math') renderMathSubject();
+      else if (b.dataset.subject === 'chem') renderChemSubject();
       else renderSubject();
     });
   });
@@ -956,7 +997,7 @@ function bindSubjectItems(root) {
 function subjectGridHtml() {
   return Object.values(SUBJECTS).map(sj => {
     const items = sj.units.flatMap(u => u.words);
-    const k = sj.id === 'math' ? mathProgRight() : learnedCount(items);
+    const k = sj.id === 'math' ? mathProgRight() : sj.id === 'chem' ? chemProgRight() : learnedCount(items);
     const t = items.length;
     const pct = t ? Math.round((k / t) * 100) : 0;
     return `
@@ -1276,16 +1317,25 @@ function renderWrongBook(backTo = backToTab) {
   const grammarQsAll = grammarAllQuestions();
   const grammarPendingAll = grammarQsAll.filter(q => app.wrong.has(q.id));
   const grammarDoneAll = grammarQsAll.filter(q => app.wrongDone.has(q.id));
+  const chemQsAll = chemAllQuestions();
+  const chemPendingAll = chemQsAll.filter(q => app.wrong.has(q.id));
+  const chemDoneAll = chemQsAll.filter(q => app.wrongDone.has(q.id));
   const mathChapterList = [...new Set([...mathQsAll, ...mathDoneAll].map(q => q.chapter))].sort((a, b) => a - b);
   if (mathWrongChapter && !mathChapterList.includes(mathWrongChapter)) mathWrongChapter = 0;
   const mathQs = mathQsAll.filter(q => !mathWrongChapter || q.chapter === mathWrongChapter);
-  const enDone = wrongBookFilter === 'math' ? [] : enDoneAll;
-  const mathDone = wrongBookFilter === 'en' ? [] : mathDoneAll.filter(q => !mathWrongChapter || q.chapter === mathWrongChapter);
-  const grammarPending = wrongBookFilter === 'math' ? [] : grammarPendingAll;
-  const grammarDone = wrongBookFilter === 'math' ? [] : grammarDoneAll;
-  const doneCount = enDoneAll.length + mathDoneAll.length + grammarDoneAll.length;
-  const doneShown = enDone.length + mathDone.length + grammarDone.length;
-  const pendingShown = (wrongBookFilter === 'math' ? 0 : enWords.length) + (wrongBookFilter === 'en' ? 0 : mathQs.length) + grammarPending.length;
+  const showEn = wrongBookFilter === 'all' || wrongBookFilter === 'en';
+  const showMath = wrongBookFilter === 'all' || wrongBookFilter === 'math';
+  const showChem = wrongBookFilter === 'all' || wrongBookFilter === 'chem';
+  const showGrammar = wrongBookFilter === 'all' || wrongBookFilter === 'en';
+  const enDone = showEn ? enDoneAll : [];
+  const mathDone = showMath ? mathDoneAll.filter(q => !mathWrongChapter || q.chapter === mathWrongChapter) : [];
+  const grammarPending = showGrammar ? grammarPendingAll : [];
+  const grammarDone = showGrammar ? grammarDoneAll : [];
+  const chemPending = showChem ? chemPendingAll : [];
+  const chemDone = showChem ? chemDoneAll : [];
+  const doneCount = enDoneAll.length + mathDoneAll.length + grammarDoneAll.length + chemDoneAll.length;
+  const doneShown = enDone.length + mathDone.length + grammarDone.length + chemDone.length;
+  const pendingShown = (showEn ? enWords.length : 0) + (showMath ? mathQs.length : 0) + grammarPending.length + chemPending.length;
 
   const view = el(`
     <section class="view wrong-book-view">
@@ -1295,16 +1345,16 @@ function renderWrongBook(backTo = backToTab) {
       </div>
       <div class="pick-row" style="margin-top:8px">
         <button class="pick-btn" id="wbPickFilter">
-          <span class="pick-label">筛选</span><span class="pick-value">${wrongBookFilter === 'all' ? '全部' : wrongBookFilter === 'en' ? '只看英语' : '只看数学'}</span><span class="pick-chev">${ICON.chev}</span>
+          <span class="pick-label">筛选</span><span class="pick-value">${wrongBookFilter === 'all' ? '全部' : wrongBookFilter === 'en' ? '只看英语' : wrongBookFilter === 'math' ? '只看数学' : '只看化学'}</span><span class="pick-chev">${ICON.chev}</span>
         </button>
-        ${wrongBookFilter !== 'en' && mathChapterList.length ? `
+        ${wrongBookFilter !== 'en' && wrongBookFilter !== 'chem' && mathChapterList.length ? `
         <button class="pick-btn" id="wbMathChapterPick">
           <span class="pick-label">章节</span><span class="pick-value">${mathWrongChapter ? `第 ${mathWrongChapter} 章` : '全部'}</span><span class="pick-chev">${ICON.chev}</span>
         </button>` : ''}
       </div>
       <input class="search-input" id="wbSearch" style="margin-top:8px" placeholder="搜索错题（单词 / 题干）" value="${esc(wrongBookQuery)}" autocomplete="off" autocapitalize="off" spellcheck="false">
 
-      ${wrongBookFilter !== 'math' ? `
+      ${showEn ? `
       <div class="section-label"><h2>英语错题本</h2><span class="tiny">${enWords.length} 词待攻克</span></div>
       ${enWords.length ? `
         <div class="card" id="wbEnList">
@@ -1337,7 +1387,7 @@ function renderWrongBook(backTo = backToTab) {
       <div style="margin-top:12px"><button class="btn ghost" id="wbGrammarStart">重练这 ${grammarPending.length} 道语法错题</button></div>
       ` : ''}
 
-      ${wrongBookFilter !== 'en' ? `
+      ${showMath ? `
       <div class="section-label"><h2>数学错题本</h2><span class="tiny">${mathQs.length} 题待攻克${mathWrongChapter ? `（第 ${mathWrongChapter} 章）` : ''}</span></div>
       ${mathQs.length ? `
         <div class="card" id="wbMathList">
@@ -1359,6 +1409,24 @@ function renderWrongBook(backTo = backToTab) {
       ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">${mathWrongChapter ? `第 ${mathWrongChapter} 章没有待攻克的数学错题` : '还没有待攻克的数学错题'}</div></div></div></div>`}
       ` : ''}
 
+      ${showChem && (wrongBookFilter === 'chem' || chemPendingAll.length || chemDoneAll.length) ? `
+      <div class="section-label"><h2>化学错题</h2><span class="tiny">${chemPending.length} 题待攻克</span></div>
+      ${chemPending.length ? `
+        <div class="card" id="wbChemList">
+          ${chemPending.map(q => `
+            <div class="result-item" data-q="${esc((q.stem + ' ' + (q.answer || '')).toLowerCase())}">
+              <div class="grow">
+                <div class="wb-stem"><span class="q-tag">${esc(q.kind)}</span> ${esc(q.stem)}</div>
+                <div class="wb-ans">答案：${esc(q.type === 'choice' ? q.answer + (q.explain ? ' · ' + q.explain : '') : q.answer)}</div>
+                ${q.type === 'card' && q.answer !== q.explain ? `<div class="wb-explain">${esc(q.explain || '')}</div>` : ''}
+              </div>
+              <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">已掌握</button>
+            </div>`).join('')}
+        </div>
+        <div style="margin-top:12px"><button class="btn ghost" id="wbChemStart">重练这 ${chemPending.length} 道化学错题</button></div>
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有待攻克的化学错题</div></div></div></div>`}
+      ` : ''}
+
       <div class="section-label"><h2>已掌握</h2><span class="tiny">${doneShown} 项${doneCount ? ' · <button class="text-btn" id="wbClearDone" style="padding:2px 4px">清空已掌握</button>' : ''}</span></div>
       ${doneShown ? `
         <div class="card" id="wbDoneList">
@@ -1370,6 +1438,11 @@ function renderWrongBook(backTo = backToTab) {
           ${grammarDone.map(q => `
             <div class="result-item" data-q="${esc((q.stem + ' ' + (q.explain || '')).toLowerCase())}">
               <div class="grow"><div class="wb-stem"><span class="wrong-subj">语</span>${esc(q.stem)}</div></div>
+              <button class="wrong-restore-btn" data-id="${q.id}">移回</button>
+            </div>`).join('')}
+          ${chemDone.map(q => `
+            <div class="result-item" data-q="${esc(q.stem.toLowerCase())}">
+              <div class="grow"><div class="wb-stem"><span class="wrong-subj">化</span>${esc(q.stem)}</div></div>
               <button class="wrong-restore-btn" data-id="${q.id}">移回</button>
             </div>`).join('')}
           ${mathDone.map(q => `
@@ -1384,9 +1457,10 @@ function renderWrongBook(backTo = backToTab) {
 
   view.querySelector('#wbPickFilter').addEventListener('click', () => {
     openPickSheet('筛选错题本', [
-      { label: '全部', desc: '英语和数学一起看', on: wrongBookFilter === 'all', onToggle: () => { wrongBookFilter = 'all'; } },
-      { label: '只看英语', desc: `英语 ${enWords.length} 词 · 已掌握 ${enDoneAll.length}`, on: wrongBookFilter === 'en', onToggle: () => { wrongBookFilter = 'en'; } },
+      { label: '全部', desc: '各科错题一起看', on: wrongBookFilter === 'all', onToggle: () => { wrongBookFilter = 'all'; } },
+      { label: '只看英语', desc: `英语 ${enWords.length} 词 · 语法 ${grammarPendingAll.length} 题 · 已掌握 ${enDoneAll.length + grammarDoneAll.length}`, on: wrongBookFilter === 'en', onToggle: () => { wrongBookFilter = 'en'; } },
       { label: '只看数学', desc: `数学 ${mathQsAll.length} 题 · 已掌握 ${mathDoneAll.length}`, on: wrongBookFilter === 'math', onToggle: () => { wrongBookFilter = 'math'; } },
+      { label: '只看化学', desc: `化学 ${chemPendingAll.length} 题 · 已掌握 ${chemDoneAll.length}`, on: wrongBookFilter === 'chem', onToggle: () => { wrongBookFilter = 'chem'; } },
     ], { onClose: () => renderWrongBook(backTo) });
   });
   view.querySelector('#wbMathChapterPick')?.addEventListener('click', () => {
@@ -1417,7 +1491,7 @@ function renderWrongBook(backTo = backToTab) {
   }
   const applyWbSearch = () => {
     const kw = wrongBookQuery.trim().toLowerCase();
-    view.querySelectorAll('#wbEnList .word-row, #wbGrammarList .result-item, #wbMathList .result-item, #wbDoneList .word-row, #wbDoneList .result-item').forEach(row => {
+    view.querySelectorAll('#wbEnList .word-row, #wbGrammarList .result-item, #wbMathList .result-item, #wbChemList .result-item, #wbDoneList .word-row, #wbDoneList .result-item').forEach(row => {
       row.hidden = !!kw && !(row.dataset.q || '').includes(kw);
     });
   };
@@ -1450,6 +1524,9 @@ function renderWrongBook(backTo = backToTab) {
     refreshStats();
     toast('已清空「已掌握」');
     keepScroll(() => renderWrongBook(backTo));
+  });
+  view.querySelector('#wbChemStart')?.addEventListener('click', () => {
+    startChemQuiz(chemPending, `化学错题（${chemPending.length} 题）`, () => renderWrongBook(backTo));
   });
   view.querySelector('#wbGrammarStart')?.addEventListener('click', () => {
     const topic = {
@@ -1762,7 +1839,7 @@ function renderMathSubject() {
       <div class="card">
         <button class="row" id="mathGen">
           <div class="unit-badge">?</div>
-          <div class="grow"><div class="name">随机出题</div><div class="meta">自动生成选择题/填空题，带配图，每次不一样</div></div>
+          <div class="grow"><div class="name">自动出题</div><div class="meta">混合 / 几何挑战 / 函数综合，现场生成带配图</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
         <button class="row" id="mathTerms">
@@ -1885,10 +1962,11 @@ function renderMathSubject() {
   view.querySelector('#mathTerms').addEventListener('click', renderMathTerms);
   view.querySelector('#mathExamples').addEventListener('click', renderMathExamples);
   view.querySelector('#mathGen').addEventListener('click', () => {
-    openPickSheet('随机出题', [
-      { label: '5 题', desc: '快速热身', on: false, onToggle: () => startGeneratedMathQuiz(5) },
-      { label: '10 题', desc: '常规练习（推荐）', on: false, onToggle: () => startGeneratedMathQuiz(10) },
-      { label: '15 题', desc: '强化训练', on: false, onToggle: () => startGeneratedMathQuiz(15) },
+    openPickSheet('自动出题', [
+      { label: '几何挑战 · 6 题', desc: '垂径、圆周角、内切圆、切线、旋转综合（挑战难度）', on: false, onToggle: () => startGeneratedMathQuiz(6, 'geo') },
+      { label: '函数综合 · 5 题', desc: '二次函数 / 反比例函数综合题（挑战难度）', on: false, onToggle: () => startGeneratedMathQuiz(5, 'func') },
+      { label: '混合练习 · 10 题', desc: '各章随机，基础到挑战都有', on: false, onToggle: () => startGeneratedMathQuiz(10, 'mixed') },
+      { label: '快速热身 · 5 题', desc: '基础题为主', on: false, onToggle: () => startGeneratedMathQuiz(5, 'basic') },
     ], { onClose: () => {} });
   });
 
@@ -1929,15 +2007,24 @@ function renderMathSubject() {
 
 function startMathQuiz(questions, label, opt = {}) {
   if (opt.chapter) app.settings = saveSettings({ mathLastChapter: opt.chapter });
-  app.mathQuiz = { list: shuffle(questions), index: 0, chosen: null, results: [], label, backTo: opt.backTo || renderMathSubject, wrongMode: !!opt.wrongMode, generated: !!opt.generated, chapter: opt.chapter || 0 };
+  app.mathQuiz = { list: shuffle(questions), index: 0, chosen: null, results: [], label, backTo: opt.backTo || renderMathSubject, wrongMode: !!opt.wrongMode, generated: !!opt.generated, genPreset: opt.genPreset || '', chapter: opt.chapter || 0 };
   renderMathQuestion();
 }
 
+// 自动出题预设：混合 / 几何挑战 / 函数综合 / 基础热身
+const GEN_PRESETS = {
+  mixed: { label: '混合练习', opts: {} },
+  geo: { label: '几何挑战', opts: { level: 4, tags: ['几何', '旋转'] } },
+  func: { label: '函数综合', opts: { level: 4, tags: ['二次函数', '反比例函数'] } },
+  basic: { label: '基础热身', opts: { level: 1 } },
+};
+
 // 用题目生成器现场生成一组数学题（不写入错题/进度，只计今日数学）
-function startGeneratedMathQuiz(count = 10) {
-  const qs = generateMathQuestions({ count });
+function startGeneratedMathQuiz(count = 10, preset = 'mixed') {
+  const p = GEN_PRESETS[preset] || GEN_PRESETS.mixed;
+  const qs = generateMathQuestions({ count, ...p.opts });
   if (!qs.length) { toast('暂时无法生成题目'); return; }
-  startMathQuiz(qs, `随机出题 · ${qs.length} 题`, { backTo: renderMathSubject, generated: true });
+  startMathQuiz(qs, `${p.label} · ${qs.length} 题`, { backTo: renderMathSubject, generated: true, genPreset: preset });
 }
 
 // 数学答案判分：宽容处理空格、全半角、正负号、分数/小数、大小写、常见等价写法
@@ -2261,7 +2348,7 @@ function renderMathResult() {
     </section>
   `);
   view.querySelector('#quizAgain').addEventListener('click', () => {
-    if (q.generated) { startGeneratedMathQuiz(q.list.length); return; }
+    if (q.generated) { startGeneratedMathQuiz(q.list.length, q.genPreset || 'mixed'); return; }
     startMathQuiz(q.list, q.label, { chapter: q.chapter, backTo: q.backTo, wrongMode: q.wrongMode });
   });
   view.querySelector('#quizRetryWrong')?.addEventListener('click', () => {
@@ -2731,6 +2818,220 @@ function renderMathExamples() {
   show(view);
 }
 
+// ---------- 化学 ----------
+let chemUnitFilter = 1;
+let chemQuizState = null;
+const CHEM_LEVEL_NAME = { 1: '基础', 2: '中档', 3: '拔高' };
+
+function chemTrim(s, n) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n) + '…' : t;
+}
+
+function recordChemOutcome(q, isRight) {
+  const p = app.progress[q.id] || { stage: 0, streak: 0, ok: 0, bad: 0, dirs: {}, last: 0 };
+  p.stage = Math.max(p.stage || 0, STAGE.LEARNING);
+  p.last = Date.now();
+  if (isRight) p.ok = (p.ok || 0) + 1; else p.bad = (p.bad || 0) + 1;
+  app.progress[q.id] = p;
+  saveProgressRecord(q.id, p);
+  if (isRight) { app.wrong.delete(q.id); undoWrong(q.id); }
+  else { app.wrong.add(q.id); addWrong(q.id); }
+}
+
+function renderChemSubject() {
+  resetCleanups();
+  refreshStats();
+  setTop('化学', '九年级上册 · 人教版（2024）', backToTab);
+  const unit = chemUnits.find(u => u.unit === chemUnitFilter) || chemUnits[0];
+  chemUnitFilter = unit.unit;
+  const p = chemProgress();
+  const unitRight = unit.questions.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
+  const view = el(`
+    <section class="view chem-view">
+      <div class="progress-head">
+        <div class="big">${p.right}<span>/${p.total} 题做对过</span></div>
+        <div class="right tiny">第 ${unit.unit} 单元 · ${unit.questions.length} 题</div>
+      </div>
+      <div class="bar" style="margin-top:12px"><i style="width:${p.total ? (p.right / p.total) * 100 : 0}%"></i></div>
+      <div class="pick-row" style="margin-top:14px">
+        <button class="pick-btn" id="chemUnitPick">
+          <span class="pick-label">单元</span><span class="pick-value">第 ${unit.unit} 单元 · ${esc(unit.title)}</span><span class="pick-chev">${ICON.chev}</span>
+        </button>
+      </div>
+      <div class="section-label"><h2>知识点</h2><span class="tiny">${unit.points.length} 条</span></div>
+      <div class="card chem-points">
+        ${unit.points.map((t, i) => `<div class="chem-point"><span class="chem-point-no">${i + 1}</span><div class="grow">${esc(t)}</div></div>`).join('')}
+      </div>
+      <div class="section-label"><h2>练习</h2><span class="tiny">${unit.questions.length} 题 · 已做对 ${unitRight}</span></div>
+      <button class="btn primary" id="chemStartUnit">开始练第 ${unit.unit} 单元（${unit.questions.length} 题）</button>
+      <div class="card" style="margin-top:12px" id="chemQList">
+        ${unit.questions.map((q, i) => {
+          const ok = (app.progress[q.id]?.ok || 0) > 0;
+          return `
+          <button class="row chem-q-row" data-qid="${esc(q.id)}">
+            <div class="unit-badge">${i + 1}</div>
+            <div class="grow">
+              <div class="name">${esc(chemTrim(q.stem, 42))}</div>
+              <div class="meta">${esc(q.kind)} · ${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}${ok ? ' · 已做对' : ''}</div>
+            </div>
+            <div class="chev">${ICON.chev}</div>
+          </button>`;
+        }).join('')}
+      </div>
+    </section>
+  `);
+  view.querySelector('#chemUnitPick').addEventListener('click', () => {
+    openPickSheet('选择单元', chemUnits.map(u => ({
+      label: `第 ${u.unit} 单元 · ${u.title}`,
+      desc: `${u.questions.length} 题 · ${u.points.length} 条知识点`,
+      on: u.unit === chemUnitFilter,
+      onToggle: () => { chemUnitFilter = u.unit; },
+    })), { onClose: () => renderChemSubject() });
+  });
+  const enriched = unit.questions.map(q => ({ ...q, unit: unit.unit, unitTitle: unit.title }));
+  view.querySelector('#chemStartUnit').addEventListener('click', () => startChemQuiz(enriched, `第 ${unit.unit} 单元`, () => renderChemSubject()));
+  view.querySelectorAll('.chem-q-row').forEach(b => {
+    b.addEventListener('click', () => {
+      const q = enriched.find(x => x.id === b.dataset.qid);
+      if (q) startChemQuiz([q], `第 ${unit.unit} 单元练习`, () => renderChemSubject());
+    });
+  });
+  show(view);
+}
+
+function startChemQuiz(questions, label, backTo) {
+  if (!Array.isArray(questions) || !questions.length) { toast('这里还没有题目'); return; }
+  chemQuizState = { list: questions.slice(), index: 0, label, backTo: backTo || renderChemSubject, chosen: null, revealed: false, results: [] };
+  renderChemQuestion();
+}
+
+function renderChemQuestion() {
+  resetCleanups();
+  const st = chemQuizState;
+  if (!st) return renderChemSubject();
+  if (st.index >= st.list.length) return renderChemResult();
+  const q = st.list[st.index];
+  setTop(`化学 · ${st.label}`, `第 ${st.index + 1}/${st.list.length} 题`, () => { chemQuizState = null; st.backTo(); });
+  app.pageRemember = false;
+  const isChoice = q.type === 'choice';
+  const answered = isChoice ? st.chosen !== null : st.revealed;
+  const right = isChoice ? st.chosen === q.answer : st.lastRight === true;
+  const view = el(`
+    <section class="view chem-quiz-view">
+      <div class="bar qd-bar"><i style="width:${Math.round((st.index / st.list.length) * 100)}%"></i></div>
+      <div class="quiz-tags">
+        <span class="q-tag">${esc(q.kind || '化学')}</span>
+        <span class="q-tag">${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}</span>
+        ${q.unitTitle ? `<span class="q-tag">第 ${q.unit} 单元</span>` : ''}
+      </div>
+      <div class="quiz-stem">${esc(q.stem)}</div>
+      ${isChoice ? `
+        <div class="quiz-options" id="chemOpts">
+          ${q.options.map((o, i) => {
+            const L = 'ABCD'[i];
+            let cls = '';
+            if (answered && L === q.answer) cls = 'right';
+            else if (answered && st.chosen === L) cls = 'wrong';
+            return `<button class="quiz-opt ${cls}" data-opt="${L}" ${answered ? 'disabled' : ''}>
+              <span class="opt-letter">${L}</span><span class="opt-text">${esc(o)}</span>
+            </button>`;
+          }).join('')}
+        </div>
+        ${answered ? `
+          <div class="quiz-feedback ${right ? 'ok' : 'bad'}">
+            <div class="qf-mark">${right ? '✓ 答对了' : '✗ 答错了'} <span class="qf-answer">正确答案 ${q.answer}</span></div>
+            <div class="qf-explain">${esc(q.explain || '')}</div>
+          </div>
+          <div style="margin-top:16px"><button class="btn primary" id="chemNext">${st.index + 1 >= st.list.length ? '看结果' : '下一题'}</button></div>
+        ` : '<div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>'}
+      ` : `
+        ${st.revealed ? `
+          <div class="quiz-feedback ok chem-answer">
+            <div class="qf-mark">答案要点</div>
+            <div class="qf-explain">${esc(q.answer)}</div>
+          </div>
+          <div class="chem-self-row">
+            <button class="btn ghost" id="chemNotSure">没把握</button>
+            <button class="btn primary" id="chemGotIt">我答对了</button>
+          </div>
+        ` : `
+          <div class="chem-card-acts"><button class="btn primary" id="chemReveal">查看答案要点</button></div>
+          <div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>
+        `}
+      `}
+    </section>
+  `);
+  const pushResult = (correct, chosen) => {
+    st.results.push({ id: q.id, stem: q.stem, kind: q.kind, correct, chosen: chosen || '', answer: q.answer, explain: q.explain || q.answer || '' });
+  };
+  if (isChoice) {
+    view.querySelectorAll('.quiz-opt').forEach(b => {
+      b.addEventListener('click', () => {
+        if (st.chosen !== null) return;
+        st.chosen = b.dataset.opt;
+        const correct = st.chosen === q.answer;
+        recordChemOutcome(q, correct);
+        pushResult(correct, st.chosen);
+        renderChemQuestion();
+      });
+    });
+  } else {
+    view.querySelector('#chemReveal')?.addEventListener('click', () => { st.revealed = true; renderChemQuestion(); });
+    view.querySelector('#chemGotIt')?.addEventListener('click', () => {
+      recordChemOutcome(q, true); pushResult(true, ''); st.index += 1; st.revealed = false; st.chosen = null; renderChemQuestion();
+    });
+    view.querySelector('#chemNotSure')?.addEventListener('click', () => {
+      recordChemOutcome(q, false); pushResult(false, ''); st.index += 1; st.revealed = false; st.chosen = null; renderChemQuestion();
+    });
+  }
+  view.querySelector('#chemNext')?.addEventListener('click', () => { st.index += 1; st.chosen = null; st.revealed = false; renderChemQuestion(); });
+  view.querySelector('#chemJump')?.addEventListener('click', () => { pushResult(null, ''); st.index += 1; st.chosen = null; st.revealed = false; renderChemQuestion(); });
+  show(view);
+}
+
+function renderChemResult() {
+  resetCleanups();
+  const st = chemQuizState;
+  const done = st.results.filter(r => r.correct !== null);
+  const ok = st.results.filter(r => r.correct === true).length;
+  const pct = done.length ? Math.round((ok / done.length) * 100) : 0;
+  const wrong = st.results.filter(r => r.correct === false);
+  setTop('化学练习结果', `答对 ${ok}/${done.length} 题`, () => { chemQuizState = null; st.backTo(); });
+  app.pageRemember = false;
+  const view = el(`
+    <section class="view">
+      <div class="score-hero">
+        <div class="pct">${done.length ? pct : '—'}${done.length ? '<span>%</span>' : ''}</div>
+        <div class="sub">答对 ${ok} · 答错 ${done.length - ok}${st.results.length > done.length ? ` · 跳过 ${st.results.length - done.length}` : ''}</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="section-label"><h2>${wrong.length ? '错题与答案' : '全部正确'}</h2>${wrong.length ? `<span class="tiny">${wrong.length} 题</span>` : ''}</div>
+      <div class="card">
+        ${wrong.length ? wrong.map(r => `
+          <div class="result-item">
+            <div class="grow">
+              <div class="wb-stem">${esc(r.stem)}</div>
+              <div class="wb-ans">${r.kind === '选择' ? `正确答案 ${esc(r.answer)} · ` : ''}${esc(r.explain)}</div>
+            </div>
+          </div>`).join('') : '<div class="row"><div class="grow"><div class="name">这组题全对，做得好。</div></div></div>'}
+      </div>
+      <div class="math-result-actions">
+        ${wrong.length ? '<button class="btn primary" id="chemRetryWrong">只重做错题</button>' : ''}
+        <button class="btn ghost" id="chemAgain">再做一遍</button>
+        <button class="btn quiet" id="chemBack">返回</button>
+      </div>
+    </section>
+  `);
+  view.querySelector('#chemRetryWrong')?.addEventListener('click', () => {
+    const ids = wrong.map(r => r.id);
+    startChemQuiz(st.list.filter(q => ids.includes(q.id)), st.label, st.backTo);
+  });
+  view.querySelector('#chemAgain').addEventListener('click', () => startChemQuiz(st.list, st.label, st.backTo));
+  view.querySelector('#chemBack').addEventListener('click', () => { const b = st.backTo; chemQuizState = null; b(); });
+  show(view);
+}
+
 // ---------- 科目页 ----------
 let enSearchQuery = '';
 
@@ -2893,6 +3194,7 @@ function renderStats(backTo = renderMe) {
   const enMastered = enWords.filter(w => masteryOf(w) === STAGE.MASTERED).length;
   const mp = mathProgress();
   const mathTotal = mp.total, mathDone = mp.done, mathRight = mp.right;
+  const cp = chemProgress();
   const days = loadRecentDays(7);
   const maxDay = Math.max(1, ...days.map(d => d.learned + d.total + (d.math || 0) + (d.grammar || 0)));
   const today = loadToday();
@@ -2966,6 +3268,16 @@ function renderStats(backTo = renderMe) {
           <span>做过 <b>${mathDone}</b></span>
           <span>做对过 <b>${mathRight}</b></span>
           <span>错题 <b>${wrongCountOf('math')}</b></span>
+        </div>
+      </div>
+
+      <div class="section-label"><h2>化学</h2><span class="tiny">${cp.total} 题</span></div>
+      <div class="card" style="padding:14px 16px 12px">
+        <div class="bar"><i style="width:${cp.total ? Math.round((cp.right / cp.total) * 100) : 0}%"></i></div>
+        <div class="dist-legend">
+          <span>做过 <b>${cp.done}</b></span>
+          <span>做对过 <b>${cp.right}</b></span>
+          <span>错题 <b>${chemWrongCount()}</b></span>
         </div>
       </div>
 
@@ -4737,7 +5049,6 @@ function openDraftPad(item, opts = {}) {
         <summary>题目</summary>
         <div class="draft-ref-body">
           <div class="draft-ref-stem">${esc(prettyMath(stem))}</div>
-          ${opts.fig ? `<div class="draft-ref-fig">${opts.fig}</div>` : ''}
         </div>
       </details>` : '';
   const overlay = el(`
@@ -4745,6 +5056,7 @@ function openDraftPad(item, opts = {}) {
       <div class="draft-head">
         <button class="draft-close" id="draftClose">‹ 返回</button>
         <span class="draft-title">${esc(opts.title || '草稿纸')}</span>
+        <button class="draft-fig-toggle ${opts.fig ? 'on' : ''}" id="draftFigToggle" aria-pressed="${opts.fig ? 'true' : 'false'}" ${opts.fig ? '' : 'hidden'}>配图</button>
         <div class="draft-tabs" id="draftTabs">
           <button data-tab="draw">手写</button>
           <button data-tab="text">文字</button>
@@ -4752,6 +5064,7 @@ function openDraftPad(item, opts = {}) {
       </div>
       ${refHtml}
       <div class="draft-body">
+        <div class="draft-bg ${opts.fig ? '' : 'hidden'}" id="draftBg" aria-hidden="true">${opts.fig || ''}</div>
         <canvas class="draft-canvas" id="draftCanvas"></canvas>
         <textarea class="draft-text" id="draftText" hidden placeholder="在这里写过程、草稿……"></textarea>
       </div>
@@ -4938,6 +5251,18 @@ function openDraftPad(item, opts = {}) {
   });
 
   let activeTab = opts.startTab || 'draw';
+  const bgEl = overlay.querySelector('#draftBg');
+  const figToggle = overlay.querySelector('#draftFigToggle');
+  let bgOn = !!opts.fig;
+  const syncBg = () => {
+    if (bgEl) bgEl.classList.toggle('hidden', !bgOn || activeTab !== 'draw');
+  };
+  figToggle?.addEventListener('click', () => {
+    bgOn = !bgOn;
+    figToggle.classList.toggle('on', bgOn);
+    figToggle.setAttribute('aria-pressed', String(bgOn));
+    syncBg();
+  });
   function setTab(tab) {
     activeTab = tab;
     overlay.querySelectorAll('#draftTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -4945,6 +5270,7 @@ function openDraftPad(item, opts = {}) {
     textarea.hidden = tab !== 'text';
     footDraw.hidden = tab !== 'draw';
     footText.hidden = tab !== 'text';
+    syncBg();
     if (tab === 'draw') fitCanvas();
     else setTimeout(() => textarea.focus(), 60);
   }
