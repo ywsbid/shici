@@ -598,7 +598,7 @@ export function mountTools(api) {
             ${r.condition ? `<div class="cr-eq-meta">条件：${esc(r.condition)}</div>` : ''}
             <div class="cr-eq-meta">${r.type ? `反应类型（按形式判断）：${esc(r.type)} · ` : ''}反应前后各元素原子个数守恒</div>
             <div class="cr-eq-masses">
-              ${r.terms.map(t => `<span class="cr-mass-item">${t.coeff > 1 ? t.coeff : ''}${chemPretty(t.formula)}<small>${t.mr}${t.coeff > 1 ? ' × ' + t.coeff + ' = ' + t.totalMass : ''}</small></span>`).join('')}
+              ${r.terms.map(t => `<span class="cr-mass-item"><b>${t.coeff > 1 ? t.coeff : ''}${chemPretty(t.formula)}</b><small>${t.mr}${t.coeff > 1 ? ' × ' + t.coeff + ' = ' + t.totalMass : ''}</small></span>`).join('')}
             </div>
             <div class="cr-eq-meta">质量比：${esc(r.massRatio)}</div>
             ${r.already ? '' : `<div class="cr-eq-orig">原式：${esc(raw)}</div>`}

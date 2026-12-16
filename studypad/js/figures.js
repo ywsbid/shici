@@ -724,10 +724,10 @@ export function figEquilateralInnerModel({ pa = 3, pb = 4, pc = 5 } = {}) {
 }
 
 export function figRightRotate90({ a = 3, b = 4 } = {}) {
-  const u = 26 / Math.max(a, b, 1);
-  const C = [90, 108];
-  const A = [90, 108 - a * u], B = [90 + b * u, 108];
-  const A2 = [90 - a * u, 108], B2 = [90, 108 - b * u];
+  const u = 50 / Math.max(a, b, 1);
+  const C = [110, 118];
+  const A = [110, 118 - a * u], B = [110 + b * u, 118];
+  const A2 = [110 - a * u, 118], B2 = [110, 118 - b * u];
   return wrap(`${sPoly([A, B, C])}${sPoly([A2, B2, C], { dash: true })}
     ${sLine(...A, ...A2, { dash: true, op: 0.8 })}
     ${sRightMark(C[0], C[1], A[0], A[1], B[0], B[1])}
