@@ -3775,3 +3775,7 @@ html[data-mode="dark"] .cr-err { background: #3A2624 !important; border-color: #
 .cr-kb-point > div { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .chem-point .grow { overflow-wrap: anywhere; }
 .cr-kb-q > summary, .cr-kb-ans { overflow-wrap: anywhere; word-break: break-word; }
+
+/* 发音跟读：监听中操作按钮 */
+.pron-listen-actions { display: flex; gap: 10px; margin-top: 10px; }
+.pron-listen-actions .btn { flex: 1; height: 40px; font-size: 13px; }

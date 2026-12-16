@@ -89,12 +89,29 @@ public class MainActivity extends BridgeActivity {
     }
 
     @JavascriptInterface
+    public void pronStop() {
+        runOnUiThread(() -> {
+            if (recognizer != null) {
+                try { recognizer.stopListening(); } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    @JavascriptInterface
     public void pronCancel() {
         runOnUiThread(() -> {
             if (recognizer != null) {
                 try { recognizer.cancel(); } catch (Exception ignored) {}
             }
+            releasePronRecognizer();
         });
+    }
+
+    private void releasePronRecognizer() {
+        if (recognizer != null) {
+            try { recognizer.destroy(); } catch (Exception ignored) {}
+            recognizer = null;
+        }
     }
 
     private void startPronRecognizer() {
@@ -130,11 +147,13 @@ public class MainActivity extends BridgeActivity {
                     }
                     sb.append("]");
                     callPronResult("{\"texts\":" + sb + "}");
+                    releasePronRecognizer();
                 }
 
                 @Override
                 public void onError(int error) {
                     callPronError("speech-" + error);
+                    releasePronRecognizer();
                 }
             });
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);

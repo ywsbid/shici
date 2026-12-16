@@ -35,6 +35,16 @@
         </provider>
     </application>
 
+    <!-- Android 11+ 包可见性：允许查找系统语音识别与 TTS 服务 -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

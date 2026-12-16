@@ -2503,11 +2503,18 @@ function startPronTrain(words, label, backTo) {
   renderPron();
 }
 
+function clearPronTimers(st) {
+  if (!st) return;
+  if (st.__autoStop) { clearTimeout(st.__autoStop); st.__autoStop = null; }
+  if (st.__forceTimer) { clearTimeout(st.__forceTimer); st.__forceTimer = null; }
+}
+
 function startPronListen() {
   const st = pronState;
   if (!st || st.listening) return;
   const w = st.list[st.index];
   const token = ++pronSession;
+  clearPronTimers(st);
   st.listening = true;
   st.phase = 'listening';
   st.res = null;
@@ -2515,15 +2522,20 @@ function startPronListen() {
   renderPron();
   const done = texts => {
     if (pronState !== st || token !== pronSession) return;
+    clearPronTimers(st);
     finishPronListen(texts);
   };
   const fail = code => {
     if (pronState !== st || token !== pronSession) return;
+    clearPronTimers(st);
+    pronSession += 1; // 让之后迟到的识别回调失效
     st.listening = false;
     st.phase = 'error';
     st.errCode = code || '';
+    st.__rec = null;
     renderPron();
   };
+  st.__fail = fail;
   if (typeof window.__pronMock === 'function') {
     setTimeout(() => {
       const r = window.__pronMock(w.en);
@@ -2531,6 +2543,12 @@ function startPronListen() {
     }, 40);
     return;
   }
+  // 兜底：最多听 9 秒自动请求结束，再等 2 秒仍无结果就按超时处理，避免一直卡在“正在听”
+  st.__autoStop = setTimeout(() => {
+    if (pronState !== st || token !== pronSession || !st.listening) return;
+    stopPronListen();
+  }, 9000);
+
   if (window.AndroidTTS && typeof window.AndroidTTS.pronListen === 'function') {
     window.__pronResult = json => {
       let data = null;
@@ -2567,11 +2585,32 @@ function startPronListen() {
   fail('unsupported');
 }
 
+// 手动“我说完了”/自动超时：请求识别结束，若 2 秒内仍无结果则提示失败，不再干等
+function stopPronListen() {
+  const st = pronState;
+  if (!st || !st.listening) return;
+  const token = pronSession;
+  if (st.__rec) { try { st.__rec.stop(); } catch {} }
+  if (window.AndroidTTS && typeof window.AndroidTTS.pronStop === 'function') { try { window.AndroidTTS.pronStop(); } catch {} }
+  if (st.__autoStop) { clearTimeout(st.__autoStop); st.__autoStop = null; }
+  if (!st.__forceTimer) {
+    st.__forceTimer = setTimeout(() => {
+      if (pronState !== st || token !== pronSession) return;
+      if (st.listening) {
+        st.__forceTimer = null;
+        if (st.__fail) st.__fail('timeout');
+      }
+    }, 2000);
+  }
+}
+
 function finishPronListen(texts) {
   const st = pronState;
   if (!st) return;
+  clearPronTimers(st);
   const w = st.list[st.index];
   st.listening = false;
+  st.__rec = null;
   const r = scorePron(w.en, texts);
   const rec = savePronAttempt(w.id, r.score);
   st.res = { ...r, rec };
@@ -2586,6 +2625,7 @@ function cancelPronListen() {
   const st = pronState;
   pronSession += 1;
   if (!st) return;
+  clearPronTimers(st);
   if (st.__rec) { try { st.__rec.abort(); } catch {} st.__rec = null; }
   if (window.AndroidTTS && typeof window.AndroidTTS.pronCancel === 'function') { try { window.AndroidTTS.pronCancel(); } catch {} }
   st.listening = false;
@@ -2627,7 +2667,14 @@ function renderPron() {
   const res = st.res;
   let feedback = '';
   if (listening) {
-    feedback = `<div class="pron-feedback listening"><div class="pron-listening"><span class="pron-dot"></span>正在听…读完这个单词，自动识别</div></div>`;
+    feedback = `<div class="pron-feedback listening">
+      <div class="pron-listening"><span class="pron-dot"></span>正在听…请读出单词</div>
+      <div class="pron-listen-actions">
+        <button class="btn ghost" id="pronDoneTalk">我说完了</button>
+        <button class="btn quiet" id="pronCancel">取消</button>
+      </div>
+      <div class="tiny" style="margin-top:6px;text-align:center">最多听 9 秒，没识别到会自动结束</div>
+    </div>`;
   } else if (st.phase === 'done' && res) {
     const dl = diffLetters(w.en, res.heard || '');
     const tips = pronTips(w.en).slice(0, 1);
@@ -2646,9 +2693,14 @@ function renderPron() {
         </div>
       </div>`;
   } else if (st.phase === 'error') {
-    const msg = st.errCode === 'permission' ? '没有麦克风权限：请允许录音后再试'
-      : (st.errCode === 'unavailable' || st.errCode === 'unsupported') ? '这台设备暂不支持语音识别，可以用「听示范 + 跟读自查」'
-      : '没听清楚，请靠近一点再读一次';
+    const code = String(st.errCode || '');
+    const msg = (code === 'permission' || code === 'speech-9') ? '没有麦克风权限：请允许录音后再试'
+      : (code === 'unavailable' || code === 'unsupported') ? '这台设备暂不支持语音识别，可以用「听示范 + 跟读自查」'
+      : code === 'timeout' ? '等了太久没有识别到结果，已自动结束（可能是手机语音识别服务不可用），可以再试一次或跳过'
+      : (code === 'speech-7' || code === 'no-result') ? '没听清你说的单词，靠近一点、读清楚再试一次'
+      : (code === 'speech-6' || code === 'speech-8') ? '没有听到声音，请稍等一秒再试一次'
+      : code === 'speech-2' || code === 'speech-1' ? '语音识别需要网络，请检查网络后再试'
+      : '识别失败了，再试一次';
     feedback = `
       <div class="pron-feedback bad">
         <div class="pron-err">${esc(msg)}</div>
@@ -2688,7 +2740,7 @@ function renderPron() {
         <button class="btn ghost" id="pronPlaySlow">慢速示范</button>
         <button class="btn primary" id="pronMic" ${listening ? 'disabled' : ''}>${micLabel}</button>
       </div>
-      ${listening ? '<div class="pron-cancel-row"><button class="text-btn" id="pronCancel">取消</button></div>' : ''}
+      ${listening ? '' : ''}
       ${feedback}
       ${hint}
       <div class="pron-tools">
@@ -2706,6 +2758,7 @@ function renderPron() {
     startPronListen();
   });
   view.querySelector('#pronCancel')?.addEventListener('click', cancelPronListen);
+  view.querySelector('#pronDoneTalk')?.addEventListener('click', stopPronListen);
   view.querySelector('#pronRetry')?.addEventListener('click', () => { if (support) startPronListen(); });
   view.querySelector('#pronNext')?.addEventListener('click', nextPron);
   view.querySelector('#pronSkip')?.addEventListener('click', skipPron);
