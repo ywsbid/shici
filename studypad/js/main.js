@@ -62,6 +62,25 @@ function chemProgress() {
 function chemProgRight() { return chemProgress().right; }
 function chemWrongCount() { return [...app.wrong].filter(id => id.startsWith('c')).length; }
 
+// 年级规划：当前只有九年级上册，其余年级作为占位入口（暂未开放）
+const CURRENT_GRADE = '九年级上册';
+const UPCOMING_GRADES = [
+  { id: 'g7a', name: '七年级上册' },
+  { id: 'g7b', name: '七年级下册' },
+  { id: 'g8a', name: '八年级上册' },
+  { id: 'g8b', name: '八年级下册' },
+  { id: 'g9b', name: '九年级下册' },
+];
+
+// 规划中的学科（占位，暂未开放；不含生物、地理）
+// 后续按「单元/知识点/题目」结构与现有 data-* 一致接入，id 前缀不要与现有 u/m/g/c 冲突
+const UPCOMING_SUBJECTS = [
+  { id: 'cn', name: '语文', mark: '语', plan: '古诗文 · 现代文阅读 · 名著导读' },
+  { id: 'physics', name: '物理', mark: '物', plan: '力学 · 电学 · 实验探究' },
+  { id: 'history', name: '历史', mark: '史', plan: '时间线 · 事件 · 材料题' },
+  { id: 'politics', name: '道法', mark: '道', plan: '知识点 · 时政 · 简答题' },
+];
+
 let curSubjectId = 'en';
 const subject = () => SUBJECTS[curSubjectId];
 const allWords = () => subject().units.flatMap(u => u.words);
@@ -117,8 +136,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '2.17';
-const APP_VERSION_CODE = 16;
+const APP_VERSION_NAME = '2.18';
+const APP_VERSION_CODE = 17;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -126,6 +145,15 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v2.18', date: '2026-12-16', title: '自定义设置、学科年级规划占位、发音评分与造句引擎完善', items: [
+      '设置新增「自定义主题色」：推荐色 + 取色器任意选色，深浅色模式自动调整亮度',
+      '新增「卡片质感」柔和/极简平面切换，以及背词音标显示、收藏优先、左右滑动切词、震动反馈、简答题作答框等学习偏好开关',
+      '学习页新增规划中学科占位（语文、物理、历史、道法，暂未开放不可点击）与年级规划条（七/八年级上下册、九年级下册）',
+      '发音跟读评分修复：标准发音对比回调为参考权重，加入底噪过滤与频谱形状归一化，读对不再被压分或误报“音标不对”',
+      '英语造句引擎全面完善：目标词变形识别（比较级/不规则过去式/分词等）、自动修改错误修复、并列主语/动名词/虚拟语气等误报修复，并补充反意疑问句、使役宾格、感官动词、不可数名词等规则',
+    ],
+  },
   {
     version: 'v2.17', date: '2026-12-16', title: '专注计时、单词筛选、发音音标对比与多项修复', items: [
       '新增「专注计时」番茄钟：15/25/45 分钟、暂停继续、每日专注时长记录与近 7 天统计，并接入学习报告',
@@ -359,6 +387,10 @@ function toast(msg) {
   node.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => node.classList.remove('show'), 1600);
+}
+
+function buzz(ms) {
+  try { if (ms > 0 && navigator.vibrate) navigator.vibrate(ms); } catch {}
 }
 
 function shuffle(arr) {
@@ -1036,7 +1068,23 @@ function bindSubjectItems(root) {
   });
 }
 
+function gradePlanHtml() {
+  return `
+    <div class="grade-plan">
+      <button class="grade-chip on" type="button" aria-current="true">${CURRENT_GRADE}<em>当前</em></button>
+      ${UPCOMING_GRADES.map(g => `<button class="grade-chip soon" type="button" disabled aria-disabled="true">${esc(g.name)}<em>规划中</em></button>`).join('')}
+    </div>`;
+}
+
 function subjectGridHtml() {
+  const soon = UPCOMING_SUBJECTS.map(sj => `
+      <button class="subj-card soon" type="button" disabled aria-disabled="true" title="${esc(sj.plan)}">
+        <span class="subj-mark">${esc(sj.mark)}</span>
+        <span class="subj-name">${esc(sj.name)}</span>
+        <span class="subj-pct subj-soon-tag">规划中</span>
+        <span class="subj-bar"><i style="width:0%"></i></span>
+        <span class="subj-meta">暂未开放</span>
+      </button>`).join('');
   return Object.values(SUBJECTS).map(sj => {
     const items = sj.units.flatMap(u => u.words);
     const k = sj.id === 'math' ? mathProgRight() : sj.id === 'chem' ? chemProgRight() : learnedCount(items);
@@ -1050,7 +1098,7 @@ function subjectGridHtml() {
         <span class="subj-bar"><i style="width:${pct}%"></i></span>
         <span class="subj-meta">${k}/${t} ${sj.wordLabel}</span>
       </button>`;
-  }).join('');
+  }).join('') + soon;
 }
 
 function renderHome() {
@@ -1250,8 +1298,10 @@ function renderSubjects() {
         <div><b>${today.math || 0}</b><span>今日数学</span></div>
         <div><b>${streak}</b><span>连续天数</span></div>
       </div>
-      <div class="section-label"><h2>科目</h2><span class="tiny">九年级上册</span></div>
+      <div class="section-label"><h2>科目</h2><span class="tiny">${CURRENT_GRADE}</span></div>
       <div class="subject-grid">${subjectGridHtml()}</div>
+      <div class="section-label"><h2>年级</h2><span class="tiny">更多年级规划中</span></div>
+      ${gradePlanHtml()}
       <div class="section-label"><h2>专项练习</h2><span class="tiny">按题型练</span></div>
       <div class="card">
         <button class="row" id="learnGrammar">
@@ -2800,13 +2850,21 @@ function stopPronRecording() {
         r.ref = cmp;
         r.metrics.refSimilarity = cmp.similarity;
         const baseScore = r.score;
-        let final = Math.round(baseScore * 0.45 + cmp.similarity * 0.55);
+        const sim = cmp.similarity;
+        const exp = r.metrics.expectedSyllables, det = r.metrics.syllables;
+        const syllableMismatch = !!(exp && det && det !== exp);
+        // 本地声学特征占主导，标准发音对比只做参考；不同口音/嗓音/麦克风都会拉低声学相似度
+        let final = Math.round(baseScore * 0.78 + sim * 0.22);
         const tips = [...(r.tips || [])];
-        if (cmp.similarity >= 70) tips.unshift(`和标准发音音标相似度 ${cmp.similarity}%，音素序列接近标准`);
-        else if (cmp.similarity >= 45) tips.unshift(`和标准发音音标相似度 ${cmp.similarity}%，大方向对，部分音还需要更准确`);
-        else {
-          tips.unshift(`和标准发音相差较大（音标相似度 ${cmp.similarity}%）：可能读成了别的词、漏了音节或音素读错，先听标准发音再跟读`);
-          final = Math.min(final, 10 + Math.round(cmp.similarity * 0.6));
+        if (sim >= 62) {
+          tips.unshift(`和标准发音整体接近（音标相似度 ${sim}%，声学对比仅供参考）`);
+        } else if (sim >= 38) {
+          tips.unshift(`和标准发音大体一致（音标相似度 ${sim}%，口音、语速和录音环境都会影响，仅供参考）`);
+        } else if (!syllableMismatch) {
+          tips.unshift(`和标准发音的声学相似度 ${sim}%（音节数一致；口音和录音环境会影响这项对比，仅供参考）`);
+        } else {
+          tips.unshift(`和标准发音差异较明显（音标相似度 ${sim}%）：音节数也对不上，可能漏读/多读了音或读成了别的词，先听标准发音再跟读`);
+          final = Math.min(final, 60);
         }
         r.score = Math.max(0, Math.min(100, final));
         r.level = r.score >= 90 ? 'great' : r.score >= 70 ? 'good' : 'try';
@@ -2939,7 +2997,7 @@ function renderPron() {
       { label: '时长', val: `${m.speakingDuration ?? 0}s / ${m.duration ?? 0}s` },
       { label: '音量', val: `${m.volumeDb ?? -90} dB · 噪声 ${m.snrDb != null ? m.snrDb + ' dB' : '—'}` },
       { label: '音节', val: `${m.syllables ?? 0} / 目标 ${m.expectedSyllables ?? '-'}` },
-      { label: '音标相似度', val: m.refSimilarity != null ? `${m.refSimilarity}%` : '未对比' },
+      { label: '音标相似度', val: m.refSimilarity != null ? `${m.refSimilarity}%（参考）` : '未对比' },
       { label: '重音', val: stressVal },
       { label: '音高', val: m.pitchMean ? `${m.pitchMean} Hz · 起伏 ${m.pitchVariation} 半音` : '未测出' },
       { label: '停顿', val: `${m.pauses ?? 0} 次` },
@@ -3508,7 +3566,7 @@ function renderChemQuestion() {
             <button class="btn primary" id="chemGotIt">我答对了</button>
           </div>
         ` : `
-          <textarea class="search-input chem-card-input" id="chemCardInput" rows="3" placeholder="先写下你的答案或思路（可对照答案要点自评）">${esc(st.cardText || '')}</textarea>
+          ${app.settings.cardInput !== false ? `<textarea class="search-input chem-card-input" id="chemCardInput" rows="3" placeholder="先写下你的答案或思路（可对照答案要点自评）">${esc(st.cardText || '')}</textarea>` : ''}
           <div class="chem-card-acts"><button class="btn primary" id="chemReveal">查看答案要点</button></div>
           <div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>
         `}
@@ -4254,13 +4312,14 @@ function startStudy(words, label, backTo, size) {
   if (app.settings.studyOrder !== 'random') {
     const rank = w => {
       if (app.wrong.has(w.id)) return 0;
+      if (app.settings.favFirst && app.favs.has(w.id)) return 1;
       const m = masteryOf(w);
-      if (m === STAGE.LEARNING) return 1;
-      if (m === STAGE.FAMILIAR) return 2;
-      if (m === STAGE.NEW) return 3;
-      return 4;
+      if (m === STAGE.LEARNING) return app.settings.favFirst ? 2 : 1;
+      if (m === STAGE.FAMILIAR) return app.settings.favFirst ? 3 : 2;
+      if (m === STAGE.NEW) return app.settings.favFirst ? 4 : 3;
+      return app.settings.favFirst ? 5 : 4;
     };
-    const buckets = [[], [], [], [], []];
+    const buckets = [[], [], [], [], [], []];
     words.forEach(w => buckets[rank(w)].push(w));
     ordered = buckets.flatMap(b => shuffle(b));
   } else {
@@ -4383,7 +4442,7 @@ function renderStudy() {
         <span class="en">${esc(w.en)}</span>
         <button class="speak" aria-label="发音">${ICON.sound}</button>
       </div>
-      <div class="ph">${esc(w.ph)}</div>
+      ${(s.revealed || app.settings.showPhonetic !== false) ? `<div class="ph">${esc(w.ph)}</div>` : ''}
       ${s.revealed ? `
         <div class="reveal">
           ${cnParts(w).map(q => `<div class="cn-line">${q.pos ? `<span class="pos">${esc(q.pos)}</span>` : ''}${esc(q.text)}</div>`).join('')}
@@ -4399,9 +4458,9 @@ function renderStudy() {
       actions.appendChild(b);
     } else {
       const skip = el(`<button class="btn ghost" id="skip">还不熟</button>`);
-      skip.addEventListener('click', () => next(false, true));
+      skip.addEventListener('click', () => { buzz(app.settings.haptics ? 10 : 0); next(false, true); });
       const ok = el(`<button class="btn primary" id="ok">记住了</button>`);
-      ok.addEventListener('click', () => next(true));
+      ok.addEventListener('click', () => { buzz(app.settings.haptics ? 18 : 0); next(true); });
       [skip, ok].forEach(b => b.addEventListener('click', () => { b.disabled = true; }));
       actions.appendChild(skip);
       actions.appendChild(ok);
@@ -4447,7 +4506,8 @@ function renderStudy() {
   stage.addEventListener('click', () => {
     if (!s.revealed) { s.revealed = true; paint(); }
   });
-  // 卡片左右滑动：左滑「还不熟」、右滑「记住了」
+  // 卡片左右滑动：左滑「还不熟」、右滑「记住了」（可在设置里关闭）
+  if (app.settings.swipeGesture === false) { /* 关闭滑动 */ } else {
   let swipeX = 0, swipeY = 0, swipeT = 0;
   stage.addEventListener('touchstart', e => {
     const t = e.touches[0];
@@ -4464,6 +4524,7 @@ function renderStudy() {
     const btn = actions.querySelector(dx < 0 ? '#skip' : '#ok');
     if (btn) btn.click();
   }, { passive: true });
+  }
   view.querySelector('#fav').addEventListener('click', e => {
     e.stopPropagation();
     const on = toggleFavorite(w.id);
@@ -6414,6 +6475,35 @@ function renderSettings(backTo = renderMe) {
           <span class="row-value">${app.settings.bgImage ? '已设置' : '未设置'}</span>
           <div class="chev">${ICON.chev}</div>
         </button>
+        <button class="row" id="cardStyleRow">
+          <div class="grow"><div class="name">卡片质感</div><div class="meta">柔和阴影 / 极简平面</div></div>
+          <span class="row-value">${app.settings.cardStyle === 'flat' ? '极简' : '柔和'}</span>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
+
+      <div class="section-label"><h2>学习偏好</h2></div>
+      <div class="card">
+        <div class="row">
+          <div class="grow"><div class="name">背词卡片显示音标</div><div class="meta">关闭后卡片只显示单词，音标随释义一起出现</div></div>
+          <button class="switch ${app.settings.showPhonetic !== false ? 'on' : ''}" id="showPhonetic" role="switch" aria-checked="${app.settings.showPhonetic !== false}"><i></i></button>
+        </div>
+        <div class="row">
+          <div class="grow"><div class="name">收藏/错题优先</div><div class="meta">背词时把收藏的词排到前面</div></div>
+          <button class="switch ${app.settings.favFirst ? 'on' : ''}" id="favFirst" role="switch" aria-checked="${!!app.settings.favFirst}"><i></i></button>
+        </div>
+        <div class="row">
+          <div class="grow"><div class="name">左右滑动切词</div><div class="meta">背词时左滑还不熟、右滑记住了</div></div>
+          <button class="switch ${app.settings.swipeGesture !== false ? 'on' : ''}" id="swipeGesture" role="switch" aria-checked="${app.settings.swipeGesture !== false}"><i></i></button>
+        </div>
+        <div class="row">
+          <div class="grow"><div class="name">震动反馈</div><div class="meta">答对、完成一组时轻震一下（需设备支持）</div></div>
+          <button class="switch ${app.settings.haptics ? 'on' : ''}" id="haptics" role="switch" aria-checked="${!!app.settings.haptics}"><i></i></button>
+        </div>
+        <div class="row">
+          <div class="grow"><div class="name">简答题先写答案</div><div class="meta">化学等简答题默认展开作答框</div></div>
+          <button class="switch ${app.settings.cardInput !== false ? 'on' : ''}" id="cardInputSwitch" role="switch" aria-checked="${app.settings.cardInput !== false}"><i></i></button>
+        </div>
       </div>
 
       <div class="section-label"><h2>数据</h2></div>
@@ -6529,7 +6619,12 @@ function renderSettings(backTo = renderMe) {
       { label: '藏蓝', desc: '沉静蓝', val: 'blue' },
       { label: '赭金', desc: '暖色金', val: 'amber' },
       { label: '绯红', desc: '醒目红', val: 'red' },
-    ].map(o => ({ label: o.label, desc: o.desc, on: cur === o.val, onToggle: () => { app.settings = saveSettings({ theme: o.val }); applyAppearance(); } })), { onClose: refreshSettings });
+      { label: '自定义', desc: '从取色器里选一个喜欢的颜色', val: 'custom' },
+    ].map(o => ({ label: o.label, desc: o.desc, on: cur === o.val, onToggle: () => {
+      app.settings = saveSettings({ theme: o.val });
+      applyAppearance();
+      if (o.val === 'custom') setTimeout(() => renderCustomColor(backTo), 0);
+    } })), { onClose: refreshSettings });
   });
   view.querySelector('#modeRow').addEventListener('click', () => {
     const curMode = app.settings.colorMode || 'light';
@@ -6539,6 +6634,28 @@ function renderSettings(backTo = renderMe) {
       { label: '跟随系统', desc: '随手机深色模式切换', val: 'auto' },
     ].map(o => ({ label: o.label, desc: o.desc, on: curMode === o.val, onToggle: () => { app.settings = saveSettings({ colorMode: o.val }); applyAppearance(); } })), { onClose: refreshSettings });
   });
+  view.querySelector('#cardStyleRow').addEventListener('click', () => {
+    const cur = app.settings.cardStyle === 'flat' ? 'flat' : 'soft';
+    openPickSheet('卡片质感', [
+      { label: '柔和', desc: '卡片带轻微阴影，更有层次', on: cur === 'soft', onToggle: () => { app.settings = saveSettings({ cardStyle: 'soft' }); applyAppearance(); } },
+      { label: '极简', desc: '去阴影纯平面，更干净', on: cur === 'flat', onToggle: () => { app.settings = saveSettings({ cardStyle: 'flat' }); applyAppearance(); } },
+    ], { onClose: refreshSettings });
+  });
+  const bindSwitch = (id, key, onMsg, offMsg) => {
+    view.querySelector(id).addEventListener('click', e => {
+      const on = !e.currentTarget.classList.contains('on');
+      app.settings = saveSettings({ [key]: on });
+      e.currentTarget.classList.toggle('on', on);
+      e.currentTarget.setAttribute('aria-checked', String(on));
+      applyAppearance();
+      toast(on ? onMsg : offMsg);
+    });
+  };
+  bindSwitch('#showPhonetic', 'showPhonetic', '背词卡片会显示音标', '音标改为随释义一起出现');
+  bindSwitch('#favFirst', 'favFirst', '收藏的词会排在前面', '已关闭收藏优先');
+  bindSwitch('#swipeGesture', 'swipeGesture', '可以左右滑动切词', '已关闭左右滑动切词');
+  bindSwitch('#haptics', 'haptics', '操作时会震动反馈', '已关闭震动反馈');
+  bindSwitch('#cardInputSwitch', 'cardInput', '简答题会显示作答框', '已关闭作答框');
   view.querySelector('#resetUnitRow').addEventListener('click', () => renderResetUnitProgress(backTo));
   view.querySelector('#bgRow').addEventListener('click', () => renderBackgroundPicker(backTo));
   view.querySelector('#aboutRow').addEventListener('click', () => renderAbout(backTo));
@@ -6696,7 +6813,73 @@ const tools = mountTools({
 
 // 全局外观设置：字号 + 主题色 + 自定义背景
 function themeName(t) {
+  if (t === 'custom') return '自定义';
   return { green: '墨绿', blue: '藏蓝', amber: '赭金', red: '绯红' }[t || 'green'] || '墨绿';
+}
+
+// 自定义主题色：按传入的颜色计算浅色/深色变体（兼容旧 WebView，不用 color-mix）
+function hexToRgb(hex) {
+  const h = String(hex || '').replace('#', '');
+  const v = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  if (!/^[0-9a-fA-F]{6}$/.test(v)) return null;
+  return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+}
+function mixRgb(a, b, t) {
+  return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
+}
+const rgbStr = (c, a) => (a == null ? `rgb(${c[0]}, ${c[1]}, ${c[2]})` : `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`);
+function applyCustomTheme() {
+  const hex = app.settings.customColor;
+  const c = hexToRgb(hex);
+  const root = document.documentElement;
+  if (!c || (app.settings.theme || 'green') !== 'custom') {
+    ['--accent', '--accent-lt', '--accent-dk', '--accent-soft', '--ok'].forEach(k => root.style.removeProperty(k));
+    return;
+  }
+  const dark = root.dataset.mode === 'dark';
+  const base = mixRgb(c, dark ? [255, 255, 255] : [0, 0, 0], dark ? 0.22 : 0);
+  root.style.setProperty('--accent', rgbStr(base));
+  root.style.setProperty('--accent-lt', rgbStr(mixRgb(base, [255, 255, 255], 0.12)));
+  root.style.setProperty('--accent-dk', rgbStr(mixRgb(base, [0, 0, 0], 0.14)));
+  root.style.setProperty('--accent-soft', rgbStr(dark ? mixRgb(c, [18, 21, 19], 0.78) : mixRgb(c, [255, 255, 255], 0.88)));
+  root.style.setProperty('--ok', rgbStr(base));
+}
+
+function renderCustomColor(backTo = renderSettings) {
+  resetCleanups();
+  setTop('自定义主题色', '选一个喜欢的颜色', () => renderSettings(backTo));
+  const presets = ['#1E6B52', '#2F5D8A', '#9A6B1E', '#9E3B34', '#6A4C93', '#0F7C8A', '#B04A7A', '#3F6B2E', '#5A5F66'];
+  const cur = /^#[0-9a-fA-F]{6}$/.test(app.settings.customColor || '') ? app.settings.customColor : '#1E6B52';
+  const view = el(`
+    <section class="view">
+      <div class="card color-card">
+        <div class="color-preview" id="colorPreview" style="background:${esc(cur)}"></div>
+        <div class="color-val" id="colorVal">${esc(cur.toUpperCase())}</div>
+        <input type="color" class="color-input" id="colorInput" value="${esc(cur)}" aria-label="选择颜色">
+        <div class="tiny" style="text-align:center;margin-top:6px">点上方色块也可以直接输入 #RRGGBB</div>
+      </div>
+      <div class="section-label"><h2>推荐颜色</h2></div>
+      <div class="color-presets">
+        ${presets.map(c => `<button class="color-dot ${c.toLowerCase() === cur.toLowerCase() ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}
+      </div>
+      <div class="tiny" style="margin-top:12px;line-height:1.7">自定义主题色会用于按钮、选中态和进度条；深浅色模式会自动调整亮度。</div>
+    </section>
+  `);
+  const preview = view.querySelector('#colorPreview');
+  const valEl = view.querySelector('#colorVal');
+  const input = view.querySelector('#colorInput');
+  const apply = c => {
+    if (!hexToRgb(c)) return;
+    app.settings = saveSettings({ theme: 'custom', customColor: c });
+    preview.style.background = c;
+    valEl.textContent = c.toUpperCase();
+    view.querySelectorAll('.color-dot').forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === c.toLowerCase()));
+    applyAppearance();
+  };
+  input.addEventListener('input', () => apply(input.value));
+  input.addEventListener('change', () => toast('已应用自定义主题色'));
+  view.querySelectorAll('.color-dot').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.c; apply(b.dataset.c); }));
+  show(view);
 }
 
 function applyAppearance() {
@@ -6707,7 +6890,12 @@ function applyAppearance() {
   const mode = app.settings.colorMode || 'light';
   const prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.mode = (mode === 'dark' || (mode === 'auto' && prefersDark)) ? 'dark' : 'light';
+  applyCustomTheme();
   applyBackground();
+  // 卡片质感：soft（柔和阴影）/ flat（极简无阴影）
+  document.documentElement.dataset.cardStyle = app.settings.cardStyle === 'flat' ? 'flat' : 'soft';
+  // 关闭横向滑动切词
+  document.documentElement.classList.toggle('no-swipe', app.settings.swipeGesture === false);
 }
 
 // 跟随系统模式：系统深浅色变化时刷新外观

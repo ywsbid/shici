@@ -4128,3 +4128,58 @@ html[data-mode="dark"] .cr-err { background: #3A2624 !important; border-color: #
 .wl-chips { gap: 5px; }
 .wl-chip { padding: 0 8px; font-size: 11.5px; gap: 3px; }
 .wl-chip em { font-size: 10px; }
+
+/* 卡片质感：极简平面（去阴影） */
+html[data-card-style="flat"] .card,
+html[data-card-style="flat"] .subj-card,
+html[data-card-style="flat"] .today-card,
+html[data-card-style="flat"] .pron-feedback,
+html[data-card-style="flat"] .chem-head { box-shadow: none !important; }
+html[data-card-style="flat"] .btn.primary { box-shadow: none; }
+
+/* 自定义主题色 */
+.color-card { padding: 18px 16px; text-align: center; }
+.color-preview { width: 96px; height: 96px; margin: 0 auto; border-radius: 24px; border: 3px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.color-val { margin-top: 10px; font-family: var(--serif); font-size: 17px; font-weight: 700; letter-spacing: .04em; color: var(--ink); }
+.color-input { width: 72px; height: 36px; margin: 10px auto 0; display: block; padding: 0; border: 1px solid var(--line-strong); border-radius: 10px; background: none; }
+.color-presets { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 2px; }
+.color-dot { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.color-dot.on { border-color: #fff; outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 关闭横向滑动切词 */
+html.no-swipe .word-card, html.no-swipe .card-stage { touch-action: pan-y; user-select: none; }
+
+/* 规划中学科占位卡片（不可点击） */
+.subj-card.soon {
+  opacity: .68;
+  border-style: dashed;
+  background: transparent;
+  cursor: default;
+  filter: grayscale(.35);
+}
+.subj-card.soon:active { background: transparent; }
+.subj-card.soon .subj-bar { background: transparent; border: 1px dashed var(--line-strong); }
+.subj-soon-tag { font-size: 11px !important; font-family: inherit !important; font-weight: 600; letter-spacing: .02em; }
+
+/* 年级规划条：当前年级高亮，其余年级占位不可点 */
+.grade-plan { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 4px; scrollbar-width: none; }
+.grade-plan::-webkit-scrollbar { display: none; }
+.grade-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.grade-chip em { font-style: normal; font-size: 9.5px; padding: 1px 4px; border-radius: 4px; background: var(--surface-2); color: var(--ink-3); }
+.grade-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.grade-chip.on em { background: var(--accent); color: #fff; }
+.grade-chip.soon { opacity: .62; border-style: dashed; background: transparent; cursor: default; filter: grayscale(.25); }
+.grade-chip.soon:active { background: transparent; }

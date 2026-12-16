@@ -466,9 +466,18 @@ export function mfccFrames(samples, sampleRate) {
   let eMax = 0;
   for (const e of energies) if (e > eMax) eMax = e;
   if (eMax < 0.003) return [];
-  const eTh = Math.max(0.004, eMax * 0.08);
+  // 用帧能量低分位估计底噪，阈值抬高，避免环境噪声把静音段也算进语音
+  const sortedE = energies.slice().sort((a, b) => a - b);
+  const noiseE = sortedE[Math.floor(sortedE.length * 0.1)] || 0;
+  const eTh = Math.max(0.003, eMax * 0.06, noiseE * 1.8);
   let first = -1, last = -1;
   for (let f = 0; f < nFrames; f++) { if (energies[f] >= eTh) { if (first < 0) first = f; last = f; } }
+  if (first < 0 || last - first < 5) {
+    // 连续语音没有明显静音段时退回更宽松的阈值
+    const lowTh = Math.max(0.002, eMax * 0.04);
+    first = -1; last = -1;
+    for (let f = 0; f < nFrames; f++) { if (energies[f] >= lowTh) { if (first < 0) first = f; last = f; } }
+  }
   if (first < 0) return [];
   first = Math.max(0, first - 2);
   last = Math.min(nFrames - 1, last + 2);
@@ -496,6 +505,11 @@ export function mfccFrames(samples, sampleRate) {
       for (let k = 0; k < power.length; k++) s += power[k] * w[k];
       melLog[m] = Math.log10(Math.max(s, 1e-10));
     }
+    // 每帧减去各频带均值：抵消录音音量/底噪/麦克风频响带来的整体偏移，只保留频谱形状
+    let frameMean = 0;
+    for (let m = 0; m < MEL_BANDS; m++) frameMean += melLog[m];
+    frameMean /= MEL_BANDS;
+    for (let m = 0; m < MEL_BANDS; m++) melLog[m] -= frameMean;
     raw.push(melLog);
   }
   // 追加一阶差分（音素/音节之间的变化顺序），再做均值方差归一化抵消音色和音量差异
@@ -556,6 +570,7 @@ export function comparePronAudio(userSamples, userRate, refSamples, refRate) {
   const b = mfccFrames(refSamples, refRate);
   if (a.length < 6 || b.length < 6) return null;
   const dist = dtwDistance(a, b);
-  const sim = Math.round(100 * Math.max(0, Math.min(1, (0.62 - dist) / (0.62 - 0.18))));
+  // 声学对比只能作为参考：放宽映射区间，避免不同嗓音、口音或底噪把正确发音压到很低
+  const sim = Math.round(100 * Math.max(0, Math.min(1, (0.76 - dist) / (0.76 - 0.22))));
   return { similarity: sim, distance: Math.round(dist * 1000) / 1000, userFrames: a.length, refFrames: b.length };
 }
