@@ -3,6 +3,7 @@ import { grammarTopics } from './data-grammar.js';
 import { analyzeSentence, autoFixSentence, posTip, patternFor } from './sentence-check.js';
 import { chemUnits } from './data-chemistry.js';
 import { ATOMIC_MASS, formulaInfo, balanceEquation, suggestReactions, searchKnowledge, normalizeChemCase } from './chem-reactor.js';
+import { addFocusRecord, loadFocusDays } from './store.js';
 
 export function mountTools(api) {
   const { el, esc, setTop, show, toast, app } = api;
@@ -747,8 +748,161 @@ export function mountTools(api) {
     show(view);
   }
 
+  function fmtFocus(sec) {
+    const s = Math.max(0, Math.round(sec || 0));
+    if (s >= 60) return `${Math.round(s / 60)} 分钟`;
+    return `${s} 秒`;
+  }
+
+  function renderFocusTool() {
+    let finalized = false;
+    let preset = 25;
+    let elapsed = 0;      // 本次专注已累计秒数
+    let segStart = 0;     // 当前运行段开始时间戳
+    let running = false;
+    let timer = null;
+    const total = () => preset * 60;
+    const saveAndStop = completed => {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (running) { elapsed += (Date.now() - segStart) / 1000; segStart = 0; running = false; }
+      const sec = Math.floor(elapsed);
+      if (sec >= 1) addFocusRecord(sec, completed);
+      finalized = true;
+      return sec;
+    };
+    const leave = () => {
+      if (finalized) return;
+      const sec = Math.floor(elapsed + (running ? (Date.now() - segStart) / 1000 : 0));
+      if (timer) { clearInterval(timer); timer = null; }
+      if (running) { running = false; }
+      if (sec >= 60) addFocusRecord(sec, false);
+      finalized = true;
+    };
+    setTop('专注计时', '番茄钟 · 记录每天专注时长', () => { leave(); renderToolsHome(); });
+    app.pageRemember = false;
+    const view = el(`
+      <section class="view focus-view">
+        <div class="card focus-card">
+          <div class="eyebrow">专注时长</div>
+          <div class="focus-time" id="focusTime">25:00</div>
+          <div class="focus-state" id="focusState">选一个时长，开始专注</div>
+          <div class="bar focus-bar"><i id="focusBar" style="width:0%"></i></div>
+          <div class="focus-presets" id="focusPresets">
+            ${[15, 25, 45].map(m => `<button class="focus-preset ${m === preset ? 'on' : ''}" data-min="${m}">${m} 分钟</button>`).join('')}
+          </div>
+          <div class="focus-actions">
+            <button class="btn primary" id="focusToggle">开始专注</button>
+            <button class="btn ghost" id="focusEnd" hidden>结束并记录</button>
+          </div>
+          <div class="tiny" id="focusHint" style="margin-top:8px;text-align:center">专注期间尽量不看手机，结束后会自动记录时长</div>
+        </div>
+        <div class="section-label"><h2>今日专注</h2><span class="tiny" id="focusTodayLabel"></span></div>
+        <div class="card focus-today" id="focusToday"></div>
+        <div class="section-label"><h2>近 7 天</h2><span class="tiny">每日专注分钟数</span></div>
+        <div class="card focus-week" id="focusWeek"></div>
+      </section>
+    `);
+    const timeEl = view.querySelector('#focusTime');
+    const stateEl = view.querySelector('#focusState');
+    const barEl = view.querySelector('#focusBar');
+    const toggleBtn = view.querySelector('#focusToggle');
+    const endBtn = view.querySelector('#focusEnd');
+    const hintEl = view.querySelector('#focusHint');
+
+    const paintTime = () => {
+      const remain = Math.max(0, Math.ceil(total() - elapsed));
+      const mm = String(Math.floor(remain / 60)).padStart(2, '0');
+      const ss = String(remain % 60).padStart(2, '0');
+      timeEl.textContent = `${mm}:${ss}`;
+      barEl.style.width = `${Math.min(100, (elapsed / total()) * 100)}%`;
+    };
+    const paintStats = () => {
+      const days = loadFocusDays(7);
+      const today = days[days.length - 1];
+      view.querySelector('#focusTodayLabel').textContent = today.seconds ? fmtFocus(today.seconds) : '还没有记录';
+      view.querySelector('#focusToday').innerHTML = `
+        <div class="focus-stat-row">
+          <div class="focus-stat"><b>${fmtFocus(today.seconds)}</b><span>今日专注</span></div>
+          <div class="focus-stat"><b>${today.sessions}</b><span>完成番茄</span></div>
+          <div class="focus-stat"><b>${fmtFocus(days.reduce((a, d) => a + d.seconds, 0))}</b><span>近 7 天</span></div>
+        </div>`;
+      const max = Math.max(1, ...days.map(d => d.seconds));
+      view.querySelector('#focusWeek').innerHTML = `<div class="focus-week-bars">
+        ${days.map(d => `<div class="focus-day">
+          <div class="focus-day-num">${d.seconds ? Math.round(d.seconds / 60) : ''}</div>
+          <div class="focus-day-track"><i style="height:${d.seconds ? Math.max(4, Math.round((d.seconds / max) * 100)) : 0}%"></i></div>
+          <div class="focus-day-label">${d.label}</div>
+        </div>`).join('')}
+      </div>`;
+    };
+    const syncButtons = () => {
+      const active = running || elapsed > 0;
+      view.querySelectorAll('.focus-preset').forEach(b => { b.disabled = active; b.classList.toggle('on', Number(b.dataset.min) === preset); });
+      toggleBtn.textContent = running ? '暂停' : (elapsed > 0 ? '继续专注' : '开始专注');
+      endBtn.hidden = !active;
+      hintEl.textContent = running ? '正在专注中…' : (elapsed > 0 ? '已暂停，点“继续专注”接着计时' : '专注期间尽量不看手机，结束后会自动记录时长');
+    };
+    const tick = () => {
+      elapsed += (Date.now() - segStart) / 1000;
+      segStart = Date.now();
+      if (elapsed >= total()) {
+        elapsed = total();
+        paintTime();
+        const sec = saveAndStop(true);
+        paintStats();
+        elapsed = 0;
+        stateEl.textContent = `完成一个 ${Math.round(sec / 60)} 分钟番茄`;
+        try { navigator.vibrate && navigator.vibrate(200); } catch {}
+        toast(`完成 ${Math.round(sec / 60)} 分钟专注，已记录`);
+        paintTime();
+        syncButtons();
+        return;
+      }
+      paintTime();
+    };
+    toggleBtn.addEventListener('click', () => {
+      if (!running) {
+        if (!elapsed) { finalized = false; elapsed = 0; }
+        segStart = Date.now();
+        running = true;
+        stateEl.textContent = elapsed > 0 ? '继续专注' : '专注中';
+        if (!timer) timer = setInterval(tick, 250);
+      } else {
+        elapsed += (Date.now() - segStart) / 1000;
+        segStart = 0;
+        running = false;
+        stateEl.textContent = '已暂停';
+      }
+      syncButtons();
+    });
+    endBtn.addEventListener('click', () => {
+      const sec = saveAndStop(false);
+      elapsed = 0;
+      stateEl.textContent = sec >= 1 ? `本次记录 ${fmtFocus(sec)}` : '还没有开始计时';
+      toast(sec >= 1 ? `已记录 ${fmtFocus(sec)}专注` : '还没有开始计时');
+      paintStats();
+      paintTime();
+      syncButtons();
+    });
+    view.querySelectorAll('.focus-preset').forEach(b => {
+      b.addEventListener('click', () => {
+        if (running || elapsed > 0) return;
+        preset = Number(b.dataset.min);
+        stateEl.textContent = '选一个时长，开始专注';
+        paintTime();
+        syncButtons();
+      });
+    });
+    app.cleanups.push(() => leave());
+    paintTime();
+    paintStats();
+    syncButtons();
+    show(view);
+  }
+
   const TOOLS = [
     { id: 'random', name: '随机题目', desc: '各科随机抽题，每次都不一样', mark: '?', render: renderRandomTool },
+    { id: 'focus', name: '专注计时', desc: '番茄钟：25 分钟专注，记录每天时长', mark: '专', render: renderFocusTool },
     { id: 'chem', name: '化学反应器', desc: '化学式解析、方程式配平、关联知识点', mark: 'Rx', render: renderChemReactor },
     { id: 'graph', name: '函数绘图', desc: '自定义函数，实时绘制图像', mark: 'ƒ', render: renderGraphTool },
     { id: 'sentence', name: '英语造句', desc: '写句子，检查语法并解析', mark: 'Aa', render: renderSentenceTool },
@@ -778,5 +932,5 @@ export function mountTools(api) {
     show(view);
   }
 
-  return { renderToolsHome, renderGraphTool, renderSentenceTool, renderRandomTool, renderChemReactor, compileExpr, items: TOOLS };
+  return { renderToolsHome, renderGraphTool, renderSentenceTool, renderRandomTool, renderChemReactor, renderFocusTool, compileExpr, items: TOOLS };
 }

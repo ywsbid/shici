@@ -12,6 +12,7 @@ const KEY_DRAFTS = 'studypad.drafts.v1';
 const KEY_PAPER_CONFIG = 'studypad.paper-config.v1';
 const KEY_PAPER_DRAFT = 'studypad.paper-draft.v1';
 const KEY_PRON = 'studypad.pron.v1';
+const KEY_FOCUS = 'studypad.focus.v1';
 
 export const DAILY_GOAL = 15;
 
@@ -548,4 +549,45 @@ export function clearSaved() {
   clearPaperDraft();
   write(KEY_PRON, {});
   try { localStorage.removeItem('studypad.remind-shown'); } catch {}
+}
+
+
+// ---------- 专注计时（番茄钟）记录：{ 'YYYY-MM-DD': { seconds, sessions, last } } ----------
+export function loadFocusLog() {
+  const r = read(KEY_FOCUS, {});
+  return r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+}
+
+export function addFocusRecord(seconds, completed) {
+  const sec = Math.max(0, Math.round(Number(seconds) || 0));
+  if (!sec) return null;
+  const all = loadFocusLog();
+  const key = today();
+  const cur = all[key] || { seconds: 0, sessions: 0 };
+  cur.seconds = (cur.seconds || 0) + sec;
+  if (completed) cur.sessions = (cur.sessions || 0) + 1;
+  cur.last = Date.now();
+  all[key] = cur;
+  const keys = Object.keys(all).sort();
+  while (keys.length > 90) delete all[keys.shift()];
+  write(KEY_FOCUS, all);
+  return cur;
+}
+
+export function loadFocusDays(n = 7) {
+  const log = loadFocusLog();
+  const out = [];
+  let cur = today();
+  for (let i = 0; i < n; i++) {
+    const d = log[cur] || { seconds: 0, sessions: 0 };
+    const [y, m, dd] = cur.split('-').map(Number);
+    out.unshift({
+      key: cur,
+      label: DAY_LABELS[new Date(y, m - 1, dd).getDay()],
+      seconds: d.seconds || 0,
+      sessions: d.sessions || 0,
+    });
+    cur = dayBefore(cur, 1);
+  }
+  return out;
 }

@@ -117,7 +117,7 @@ test('化学题库：7 单元 25 题，知识点与选择题合法', async () =>
   assert.equal(qs.length, 25);
   assert.equal(new Set(qs.map(q => q.id)).size, qs.length, 'id 唯一');
   const choices = qs.filter(q => q.type === 'choice');
-  assert.equal(choices.length, 12);
+  assert.equal(choices.length, 16);
   for (const u of chemUnits) {
     assert.ok(u.title && u.points.length >= 8, `知识点 ${u.unit}`);
     for (const q of u.questions) {
@@ -396,6 +396,47 @@ test('发音音频分析：音节估计、节奏/音量/音高评分', async () 
   // WAV 回放编码
   const wav = pa.encodeWav(stressed.envelope.length ? concat(tone(0.1, 200, 0, 0.2)) : new Float32Array(0), sr);
   assert.equal(new TextDecoder().decode(new Uint8Array(wav, 0, 4)), 'RIFF');
+  // 与标准发音的音素序列对比
+  const wordSeq = (seq, f0 = 120, scale = 1) => {
+    const total = seq.reduce((a, s) => a + s[2], 0);
+    const n = Math.floor(sr * total), out = new Float32Array(n);
+    let pos = 0;
+    for (const [F1, F2, dur] of seq) {
+      const m = Math.floor(sr * dur);
+      for (let i = 0; i < m && pos + i < n; i++) {
+        const t = i / sr, env = Math.sin(Math.PI * i / m) ** 0.7;
+        let smp = 0;
+        for (let k = 1; k <= 24; k++) {
+          const f = f0 * k;
+          const w = Math.exp(-Math.pow((f - F1 * scale) / 160, 2)) + 0.7 * Math.exp(-Math.pow((f - F2 * scale) / 240, 2));
+          smp += w * Math.sin(2 * Math.PI * f * t) / Math.sqrt(k);
+        }
+        out[pos + i] = smp * env * 0.12;
+      }
+      pos += m;
+    }
+    return out;
+  };
+  const banana = wordSeq([[700, 1200, 0.16], [400, 2200, 0.15], [700, 1200, 0.18]], 130);
+  const bananaOtherVoice = wordSeq([[700, 1200, 0.16], [400, 2200, 0.15], [700, 1200, 0.18]], 160, 1.1);
+  const arrive = wordSeq([[500, 1800, 0.18], [700, 1200, 0.25]], 130);
+  const selfCmp = pa.comparePronAudio(banana, sr, banana, sr);
+  assert.equal(selfCmp.similarity, 100);
+  const sameWord = pa.comparePronAudio(bananaOtherVoice, sr, banana, sr);
+  const wrongWord = pa.comparePronAudio(arrive, sr, banana, sr);
+  assert.ok(sameWord.similarity >= 65, `同词不同嗓音 ${sameWord.similarity}`);
+  assert.ok(wrongWord.similarity < sameWord.similarity - 20, `不同词应明显更低 ${wrongWord.similarity} vs ${sameWord.similarity}`);
+  assert.ok(wrongWord.similarity < 60, `不同词相似度 ${wrongWord.similarity}`);
+  // 连续说话的包络峰补充音节数
+  const n2 = Math.floor(sr * 0.6), bumps = new Float32Array(n2);
+  for (let i = 0; i < n2; i++) {
+    const t = i / sr;
+    const bump = k => { const c = 0.6 * (k + 0.5) / 3; const d = Math.abs(t - c) / (0.1); return Math.max(0, Math.cos(d * Math.PI / 2)); };
+    bumps[i] = 0.25 * Math.sin(2 * Math.PI * 200 * t) * (bump(0) * 0.8 + bump(1) * 1.0 + bump(2) * 0.8);
+  }
+  const bananaSpeech = pa.analyzeSpeech(bumps, sr, { word: 'banana', ph: '/bəˈnɑːnə/' });
+  assert.equal(bananaSpeech.metrics.syllables, 3);
+  assert.equal(bananaSpeech.metrics.expectedSyllables, 3);
 });
 
 test('模块引用与静态文件完整', () => {

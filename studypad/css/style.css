@@ -4032,3 +4032,99 @@ html[data-mode="dark"] .cr-err { background: #3A2624 !important; border-color: #
 }
 .chem-lib-group > summary::-webkit-details-marker { display: none; }
 .chem-lib-group > summary .tiny { margin-left: auto; font-family: var(--sans); font-weight: 400; }
+
+/* 化学简答题：作答输入框 */
+.chem-card-input {
+  margin-top: 12px;
+  height: auto;
+  min-height: 92px;
+  padding: 10px 12px;
+  line-height: 1.65;
+  font-size: 13.5px;
+  resize: vertical;
+}
+.chem-my-answer {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.chem-my-answer .tiny { display: block; margin-bottom: 3px; }
+
+/* 单词列表：筛选、搜索与进度 */
+.wordlist-head { padding: 14px 14px 12px; }
+.wl-head-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wl-head-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+.wl-pct { font-family: var(--serif); font-size: 15px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.wordlist-head .bar { margin-top: 8px; }
+.wl-search { margin-top: 10px; }
+.wl-chips { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.wl-chips::-webkit-scrollbar { display: none; }
+.wl-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.wl-chip em { font-style: normal; font-size: 10.5px; opacity: .7; font-variant-numeric: tabular-nums; }
+.wl-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wl-chip.on em { opacity: .85; }
+.wordlist-empty { text-align: center; padding: 26px 0; }
+
+/* 专注计时（番茄钟） */
+.focus-card { padding: 18px 16px 14px; text-align: center; }
+.focus-time {
+  margin-top: 6px;
+  font-family: var(--serif);
+  font-size: 58px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+}
+.focus-state { margin-top: 4px; min-height: 18px; font-size: 12.5px; color: var(--ink-3); }
+.focus-bar { margin-top: 12px; }
+.focus-presets { display: flex; gap: 8px; margin-top: 14px; justify-content: center; }
+.focus-preset {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.focus-preset.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.focus-preset:disabled { opacity: .55; }
+.focus-actions { display: flex; gap: 10px; margin-top: 12px; }
+.focus-actions .btn { flex: 1; height: 46px; }
+.focus-stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.focus-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: var(--surface-2); }
+.focus-stat b { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.focus-stat span { font-size: 10.5px; color: var(--ink-3); }
+.focus-week { padding: 14px 12px 10px; }
+.focus-week-bars { display: flex; align-items: flex-end; gap: 8px; height: 112px; }
+.focus-day { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
+.focus-day-num { height: 14px; font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.focus-day-track { flex: 1; width: 10px; border-radius: 6px; background: var(--surface-2); display: flex; align-items: flex-end; overflow: hidden; }
+.focus-day-track i { display: block; width: 100%; border-radius: 6px; background: var(--accent); }
+.focus-day-label { margin-top: 5px; font-size: 10.5px; color: var(--ink-3); }
+
+/* 单词列表筛选标签：更紧凑，5 个标签可在一行显示 */
+.wl-chips { gap: 5px; }
+.wl-chip { padding: 0 8px; font-size: 11.5px; gap: 3px; }
+.wl-chip em { font-size: 10px; }

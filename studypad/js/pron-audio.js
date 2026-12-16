@@ -205,7 +205,7 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     .map(([a, b]) => {
       let sum = 0, cnt = 0;
       for (let i = a; i <= b; i++) { if (voiced[i]) { sum += rmsList[i] * rmsList[i]; cnt += 1; } }
-      return { start: a * hop / sr, end: (b * hop + frameLen) / sr, rms: cnt ? Math.sqrt(sum / cnt) : 0 };
+      return { start: a * hop / sr, end: (b * hop + frameLen) / sr, rms: cnt ? Math.sqrt(sum / cnt) : 0, startFrame: a, endFrame: b };
     });
   const segments = segObjs;
 
@@ -255,6 +255,33 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     pitchVariation = lo > 0 ? Math.round(12 * Math.log2(hi / lo) * 10) / 10 : 0;
   }
 
+  // 连续说话时能量谷可能被合并成一个发声段；用包络峰数量补充估计音节数
+  const countSyllablePeaks = (a, b) => {
+    const vals = [];
+    for (let i = a; i <= b; i++) vals.push(rmsList[i] || 0);
+    if (vals.length < 8) return 1;
+    const sm = vals.map((v, i) => (vals[i - 1] ?? v) * 0.25 + v * 0.5 + (vals[i + 1] ?? v) * 0.25);
+    const mx = Math.max(...sm), mn = Math.min(...sm);
+    if (mx <= 1e-5) return 1;
+    const th = mn + (mx - mn) * 0.25;
+    let peaks = 0, last = -99;
+    const range = mx - mn;
+    for (let i = 2; i < sm.length - 2; i++) {
+      if (sm[i] < th || sm[i] < sm[i - 1] || sm[i] < sm[i + 1]) continue;
+      let isMax = true;
+      for (let k = Math.max(0, i - 3); k <= Math.min(sm.length - 1, i + 3); k++) if (sm[k] > sm[i]) { isMax = false; break; }
+      if (!isMax) continue;
+      const leftMin = Math.min(...sm.slice(Math.max(0, i - 5), i));
+      const rightMin = Math.min(...sm.slice(i + 1, Math.min(sm.length, i + 6)));
+      const prominence = sm[i] - Math.max(leftMin, rightMin);
+      if (range <= 1e-5 || prominence < Math.max(range * 0.18, mx * 0.08)) continue;
+      if (i - last >= 7) { peaks += 1; last = i; }
+    }
+    return Math.max(1, Math.min(4, peaks || 1));
+  };
+  const peakCount = segments.reduce((acc, seg) => acc + countSyllablePeaks(seg.startFrame, seg.endFrame), 0);
+  const syllableCount = segments.length ? Math.max(segments.length, Math.min(peakCount, expectedSyllables + 2)) : 0;
+
   const segStats = segments.map((seg, i) => {
     const ps = segPitchLists[i];
     return {
@@ -280,7 +307,8 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     duration: Math.round(totalDuration * 100) / 100,
     speakingDuration: Math.round(speakingDuration * 100) / 100,
     voicedRatio,
-    syllables: segments.length,
+    syllables: syllableCount,
+    voicedSegments: segments.length,
     expectedSyllables,
     volumeDb,
     snrDb,
@@ -312,12 +340,12 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     else tips.push('时长和语速合适');
   }
 
-  const diff = Math.abs(segments.length - expectedSyllables);
+  const diff = Math.abs(syllableCount - expectedSyllables);
   if (diff >= 1) {
     score -= Math.min(24, 10 * diff);
-    tips.push(`目标约 ${expectedSyllables} 个音节，检测到 ${segments.length} 段发声；${segments.length < expectedSyllables ? '可能有音节连在一起或漏读' : '可能多读了音或中间停顿被分开'}`);
+    tips.push(`目标约 ${expectedSyllables} 个音节，检测到 ${syllableCount} 个音节；${syllableCount < expectedSyllables ? '可能有音节连在一起或漏读' : '可能多读了音或中间停顿被分开'}`);
   } else {
-    tips.push(`节奏不错：检测到 ${segments.length} 段发声，和目标音节数一致`);
+    tips.push(`节奏不错：检测到 ${syllableCount} 个音节，和目标音节数一致`);
   }
 
   if (snrDb < 10) { score -= 6; tips.push(`环境有点吵（信噪比 ${snrDb} dB），换个安静的地方录会更准`); }
@@ -345,4 +373,189 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     envelope,
     metrics: base.metrics,
   };
+}
+
+// ---------- 与标准发音做音素级声学对比（MFCC + DTW） ----------
+const TARGET_SR = 16000;
+const MFCC_FRAME = 400;
+const MFCC_HOP = 160;
+const MFCC_FFT = 512;
+
+function resampleTo16k(samples, sr) {
+  if (!samples || !samples.length) return new Float32Array(0);
+  if (sr === TARGET_SR) return samples instanceof Float32Array ? samples : Float32Array.from(samples);
+  const ratio = sr / TARGET_SR;
+  const outLen = Math.floor(samples.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const i0 = Math.floor(pos);
+    const frac = pos - i0;
+    const a = samples[i0] || 0;
+    const b = samples[Math.min(i0 + 1, samples.length - 1)] || 0;
+    out[i] = a * (1 - frac) + b * frac;
+  }
+  return out;
+}
+
+function fftInPlace(re, im) {
+  const n = re.length;
+  let j = 0;
+  for (let i = 1; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { const t = re[i]; re[i] = re[j]; re[j] = t; const t2 = im[i]; im[i] = im[j]; im[j] = t2; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len;
+    const wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const ur = re[i + k], ui = im[i + k];
+        const vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci;
+        const vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
+        re[i + k] = ur + vr; im[i + k] = ui + vi;
+        re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+        const ncr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr; cr = ncr;
+      }
+    }
+  }
+}
+
+const MEL_BANDS = 24;
+let _melBank = null;
+function melFilterbank() {
+  if (_melBank) return _melBank;
+  const hzToMel = h => 2595 * Math.log10(1 + h / 700);
+  const melToHz = m => 700 * (Math.pow(10, m / 2595) - 1);
+  const lowMel = hzToMel(80), highMel = hzToMel(TARGET_SR / 2);
+  const centers = [];
+  for (let i = 0; i < MEL_BANDS + 2; i++) centers.push(melToHz(lowMel + (highMel - lowMel) * i / (MEL_BANDS + 1)));
+  const bins = centers.map(hz => Math.min(MFCC_FFT / 2, Math.max(0, Math.round(hz / (TARGET_SR / MFCC_FFT)))));
+  const filters = [];
+  for (let m = 1; m <= MEL_BANDS; m++) {
+    const left = bins[m - 1], center = bins[m], right = bins[m + 1];
+    const w = new Float32Array(MFCC_FFT / 2 + 1);
+    for (let k = left; k <= right; k++) {
+      if (k >= 0 && k < w.length) {
+        if (k <= center && center > left) w[k] = (k - left) / (center - left);
+        else if (right > center) w[k] = (right - k) / (right - center);
+      }
+    }
+    filters.push(w);
+  }
+  _melBank = filters;
+  return filters;
+}
+
+// 提取归一化的 log-mel + 一阶差分帧序列（用于比较两段语音的音素序列是否接近）
+export function mfccFrames(samples, sampleRate) {
+  const pcm = resampleTo16k(samples, sampleRate);
+  if (pcm.length < MFCC_FRAME) return [];
+  const nFrames = Math.floor((pcm.length - MFCC_FRAME) / MFCC_HOP) + 1;
+  const energies = new Array(nFrames);
+  for (let f = 0; f < nFrames; f++) {
+    let sum = 0;
+    const off = f * MFCC_HOP;
+    for (let i = 0; i < MFCC_FRAME; i++) { const v = pcm[off + i]; sum += v * v; }
+    energies[f] = Math.sqrt(sum / MFCC_FRAME);
+  }
+  let eMax = 0;
+  for (const e of energies) if (e > eMax) eMax = e;
+  if (eMax < 0.003) return [];
+  const eTh = Math.max(0.004, eMax * 0.08);
+  let first = -1, last = -1;
+  for (let f = 0; f < nFrames; f++) { if (energies[f] >= eTh) { if (first < 0) first = f; last = f; } }
+  if (first < 0) return [];
+  first = Math.max(0, first - 2);
+  last = Math.min(nFrames - 1, last + 2);
+  const filters = melFilterbank();
+  const hann = new Float32Array(MFCC_FRAME);
+  for (let i = 0; i < MFCC_FRAME; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (MFCC_FRAME - 1));
+  const raw = [];
+  for (let f = first; f <= last; f++) {
+    const off = f * MFCC_HOP;
+    const re = new Float32Array(MFCC_FFT), im = new Float32Array(MFCC_FFT);
+    let prev = 0;
+    for (let i = 0; i < MFCC_FRAME; i++) {
+      const x = pcm[off + i];
+      const emph = x - 0.97 * prev;
+      prev = x;
+      re[i] = emph * hann[i];
+    }
+    fftInPlace(re, im);
+    const power = new Float32Array(MFCC_FFT / 2 + 1);
+    for (let k = 0; k < power.length; k++) power[k] = re[k] * re[k] + im[k] * im[k];
+    const melLog = new Float32Array(MEL_BANDS);
+    for (let m = 0; m < MEL_BANDS; m++) {
+      let s = 0;
+      const w = filters[m];
+      for (let k = 0; k < power.length; k++) s += power[k] * w[k];
+      melLog[m] = Math.log10(Math.max(s, 1e-10));
+    }
+    raw.push(melLog);
+  }
+  // 追加一阶差分（音素/音节之间的变化顺序），再做均值方差归一化抵消音色和音量差异
+  const baseD = MEL_BANDS;
+  const withDelta = raw.map((fr, i) => {
+    const out = new Float32Array(baseD * 2);
+    out.set(fr, 0);
+    for (let k = 0; k < baseD; k++) {
+      let sum = 0, wsum = 0;
+      for (let d = -2; d <= 2; d++) {
+        const j = Math.max(0, Math.min(raw.length - 1, i + d));
+        const w = 3 - Math.abs(d);
+        sum += raw[j][k] * w; wsum += w;
+      }
+      out[baseD + k] = sum / wsum - fr[k];
+    }
+    return out;
+  });
+  const D = baseD * 2;
+  const means = new Float64Array(D), stds = new Float64Array(D);
+  for (const fr of withDelta) for (let k = 0; k < D; k++) means[k] += fr[k];
+  for (let k = 0; k < D; k++) means[k] /= withDelta.length;
+  for (const fr of withDelta) for (let k = 0; k < D; k++) { const d = fr[k] - means[k]; stds[k] += d * d; }
+  for (let k = 0; k < D; k++) stds[k] = Math.sqrt(stds[k] / withDelta.length) + 1e-4;
+  for (const fr of withDelta) for (let k = 0; k < D; k++) fr[k] = Math.max(-5, Math.min(5, (fr[k] - means[k]) / stds[k]));
+  return withDelta;
+}
+
+function dtwDistance(a, b) {
+  const n = a.length, m = b.length, D = a[0].length;
+  if (!n || !m) return Infinity;
+  const band = Math.max(Math.abs(n - m) + 2, Math.ceil(Math.max(n, m) * 0.45));
+  const cost = (i, j) => {
+    let s = 0;
+    for (let k = 0; k < D; k++) { const d = a[i][k] - b[j][k]; s += d * d; }
+    return Math.sqrt(s / D);
+  };
+  let prev = new Float64Array(m + 1).fill(Infinity);
+  let curr = new Float64Array(m + 1).fill(Infinity);
+  prev[0] = 0;
+  for (let i = 1; i <= n; i++) {
+    curr.fill(Infinity);
+    const j0 = Math.max(1, i - band), j1 = Math.min(m, i + band);
+    for (let j = j0; j <= j1; j++) {
+      let best = prev[j - 1];
+      if (prev[j] < best) best = prev[j];
+      if (curr[j - 1] < best) best = curr[j - 1];
+      curr[j] = cost(i - 1, j - 1) + best;
+    }
+    const tmp = prev; prev = curr; curr = tmp;
+  }
+  return prev[m] / (n + m);
+}
+
+// 返回 0~100 的音素序列相似度；音频太短返回 null
+export function comparePronAudio(userSamples, userRate, refSamples, refRate) {
+  const a = mfccFrames(userSamples, userRate);
+  const b = mfccFrames(refSamples, refRate);
+  if (a.length < 6 || b.length < 6) return null;
+  const dist = dtwDistance(a, b);
+  const sim = Math.round(100 * Math.max(0, Math.min(1, (0.62 - dist) / (0.62 - 0.18))));
+  return { similarity: sim, distance: Math.round(dist * 1000) / 1000, userFrames: a.length, refFrames: b.length };
 }

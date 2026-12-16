@@ -6,9 +6,9 @@ import { grammarTopics } from './data-grammar.js';
 import { generateMathQuestions, getGenerators } from './question-gen.js';
 import { mountTools } from './tools.js';
 import { syllableHint, pronTips, scoreLevelLabel } from './pron-check.js';
-import { analyzeSpeech, encodeWav } from './pron-audio.js';
+import { analyzeSpeech, encodeWav, comparePronAudio } from './pron-audio.js';
 import { formulaInfo as chemFormulaInfo, REACTION_LIBRARY } from './chem-reactor.js';
-import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, markGrammarDone, clearWrongDone, resetRecords, loadPronRecords, savePronAttempt, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft } from './store.js';
+import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, markGrammarDone, clearWrongDone, resetRecords, loadPronRecords, savePronAttempt, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft, loadFocusDays } from './store.js';
 
 // 科目注册表：每个科目有自己的单元与条目；条目统一字段 en(正面) / cn(背面)
 // 把 mathQuiz 转到和英语一样的 units 结构（仅用于首页科目卡片统计）
@@ -92,6 +92,7 @@ const ICON = {
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>',
   flask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6"/><path d="M10 3.5v6L5.6 17a2.4 2.4 0 002.1 3.5h8.6A2.4 2.4 0 0018.4 17L14 9.5v-6"/><path d="M7.6 15h8.8"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3.5l8 10H20"/><path d="M4 17h3.5l2.5-3.1"/><path d="M15.5 7H20"/><path d="M18 5l2 2-2 2"/><path d="M18 15l2 2-2 2"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3.2 2"/></svg>',
 };
 
 const app = {
@@ -116,8 +117,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '2.16';
-const APP_VERSION_CODE = 15;
+const APP_VERSION_NAME = '2.17';
+const APP_VERSION_CODE = 16;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -125,6 +126,17 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v2.17', date: '2026-12-16', title: '专注计时、单词筛选、发音音标对比与多项修复', items: [
+      '新增「专注计时」番茄钟：15/25/45 分钟、暂停继续、每日专注时长记录与近 7 天统计，并接入学习报告',
+      '英语单元单词列表升级：进度条、本单元搜索、全部/未学/学习中/已掌握/收藏筛选，可按筛选结果背词默写',
+      '发音跟读新增与标准发音的「音标相似度」对比（log-mel + DTW）、包络峰音节检测，读错词不再给高分',
+      '化学 4 道选择题改为真正四选一（实验操作/化学用语/化学式/化学式计算），9 道简答题新增作答输入框并保留我的答案',
+      '草稿纸修复字号缩放下的落笔偏移，修复双指缩放被误判双击导致缩放失效的问题',
+      '英语造句修复代词/副词被误当名词动词、缩写缺谓语、名词堆叠误报，并补充双比较级/双重否定/过去分词/介词后 -ing/There be 等规则',
+      '细节：收藏统计按科目区分、收藏夹补化学题、我的页与报告补化学/语法/专注统计、错题本按钮文案、函数绘图空提示、造句目标词输入、语法点页题目列表',
+    ],
+  },
   {
     version: 'v2.16', date: '2026-12-16', title: '化学科目页扩充、发音跟读升级与细节完善', items: [
       '化学科目页扩充：四宫格快捷入口（综合练习/错题重练/知识点速查/化学反应器）、新增「方程式」标签，自动提取本单元方程式并可一键带入反应器，附 34 条常见反应速查',
@@ -1262,6 +1274,11 @@ function renderSubjects() {
           <div class="grow"><div class="name">错题本</div><div class="meta">待攻克 ${wrongCountOf('en') + wrongCountOf('math') + wrongCountOf('chem') + grammarWrongCount()} 项</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
+        <button class="row" id="learnFocus">
+          <div class="unit-badge">${ICON.clock}</div>
+          <div class="grow"><div class="name">专注计时</div><div class="meta">番茄钟 · 专注 15/25/45 分钟，记录每天时长</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
       </div>
     </section>
   `);
@@ -1270,6 +1287,7 @@ function renderSubjects() {
   view.querySelector('#learnListen').addEventListener('click', () => { curSubjectId = 'en'; startListenQuiz(SUBJECTS.en.units.flatMap(u => u.words), () => renderSubjects()); });
   view.querySelector('#learnPron').addEventListener('click', () => startPronTrain(SUBJECTS.en.units.flatMap(u => u.words), '全部单元', () => renderSubjects()));
   view.querySelector('#learnWrong').addEventListener('click', () => renderWrongBook(() => renderSubjects()));
+  view.querySelector('#learnFocus').addEventListener('click', () => tools.renderFocusTool());
   show(view);
   showTabbar('learn');
 }
@@ -2703,6 +2721,50 @@ function startPronRecording() {
   });
 }
 
+const pronRefCache = new Map();
+function base64ToBuffer(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+function canFetchPronRef() {
+  return !!(window.AndroidTTS && typeof window.AndroidTTS.fetchBase64 === 'function') || typeof window.__pronRefFetcher === 'function';
+}
+async function getPronReference(word) {
+  const accent = app.settings.accent === 'uk' ? 'uk' : 'us';
+  const key = word.toLowerCase() + '|' + accent;
+  if (pronRefCache.has(key)) return pronRefCache.get(key);
+  const task = (async () => {
+    try {
+      const url = `https://dict.youdao.com/dictvoice?type=${accent === 'uk' ? 1 : 2}&audio=${encodeURIComponent(word)}`;
+      let buf = null;
+      if (window.AndroidTTS && typeof window.AndroidTTS.fetchBase64 === 'function') {
+        const b64 = window.AndroidTTS.fetchBase64(url);
+        if (b64) buf = base64ToBuffer(b64);
+      } else if (typeof window.__pronRefFetcher === 'function') {
+        const r = await window.__pronRefFetcher(word);
+        if (r && r.samples) return r;
+        if (r && r.base64) buf = base64ToBuffer(r.base64);
+        else if (r instanceof ArrayBuffer) buf = r;
+      }
+      if (!buf) return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      const decoded = await new Promise((resolve, reject) => {
+        try { ctx.decodeAudioData(buf.slice(0), resolve, reject); } catch (e) { reject(e); }
+      });
+      const ch = decoded.getChannelData(0);
+      const samples = new Float32Array(ch.length);
+      samples.set(ch);
+      try { ctx.close(); } catch {}
+      return { samples, sampleRate: decoded.sampleRate };
+    } catch { return null; }
+  })();
+  pronRefCache.set(key, task);
+  return task;
+}
+
 function stopPronRecording() {
   const st = pronState;
   const rec = st && st.__rec;
@@ -2716,10 +2778,50 @@ function stopPronRecording() {
   if (!samples.length) { st.phase = 'error'; st.errCode = 'empty'; renderPron(); return; }
   st.phase = 'analyzing';
   renderPron();
-  setTimeout(() => {
+  setTimeout(async () => {
     if (pronState !== st) return;
     const w = st.list[st.index];
     const r = analyzeSpeech(samples, rec.sampleRate, { word: w.en, ph: w.ph });
+    // 下载标准发音并比较音素序列（Android 走原生桥，浏览器可用 __pronRefFetcher 注入测试）
+    let ref = null;
+    if (canFetchPronRef()) {
+      try {
+        ref = await Promise.race([
+          getPronReference(w.en),
+          new Promise(resolve => setTimeout(() => resolve(null), 4000)),
+        ]);
+      } catch {}
+    }
+    if (pronState !== st) return;
+    if (ref && ref.samples && ref.samples.length) {
+      let cmp = null;
+      try { cmp = comparePronAudio(samples, rec.sampleRate, ref.samples, ref.sampleRate); } catch {}
+      if (cmp && typeof cmp.similarity === 'number') {
+        r.ref = cmp;
+        r.metrics.refSimilarity = cmp.similarity;
+        const baseScore = r.score;
+        let final = Math.round(baseScore * 0.45 + cmp.similarity * 0.55);
+        const tips = [...(r.tips || [])];
+        if (cmp.similarity >= 70) tips.unshift(`和标准发音音标相似度 ${cmp.similarity}%，音素序列接近标准`);
+        else if (cmp.similarity >= 45) tips.unshift(`和标准发音音标相似度 ${cmp.similarity}%，大方向对，部分音还需要更准确`);
+        else {
+          tips.unshift(`和标准发音相差较大（音标相似度 ${cmp.similarity}%）：可能读成了别的词、漏了音节或音素读错，先听标准发音再跟读`);
+          final = Math.min(final, 10 + Math.round(cmp.similarity * 0.6));
+        }
+        r.score = Math.max(0, Math.min(100, final));
+        r.level = r.score >= 90 ? 'great' : r.score >= 70 ? 'good' : 'try';
+        r.tips = tips;
+      }
+    } else {
+      // 没有参考音频时，音节数对不上不能给高分
+      const exp = r.metrics.expectedSyllables, det = r.metrics.syllables;
+      if (exp && det && det !== exp && r.score > 72) {
+        r.score = 72;
+        r.level = r.score >= 90 ? 'great' : r.score >= 70 ? 'good' : 'try';
+        const tip = `音节数对不上：目标约 ${exp} 个音节，检测到 ${det} 个；可能读成了别的词或漏读、多读音节，先听标准发音再跟读`;
+        if (!(r.tips || []).some(t => t.includes('音节数对不上'))) r.tips = [tip, ...(r.tips || [])];
+      }
+    }
     const saved = savePronAttempt(w.id, r.score);
     let audioUrl = '';
     try {
@@ -2837,6 +2939,7 @@ function renderPron() {
       { label: '时长', val: `${m.speakingDuration ?? 0}s / ${m.duration ?? 0}s` },
       { label: '音量', val: `${m.volumeDb ?? -90} dB · 噪声 ${m.snrDb != null ? m.snrDb + ' dB' : '—'}` },
       { label: '音节', val: `${m.syllables ?? 0} / 目标 ${m.expectedSyllables ?? '-'}` },
+      { label: '音标相似度', val: m.refSimilarity != null ? `${m.refSimilarity}%` : '未对比' },
       { label: '重音', val: stressVal },
       { label: '音高', val: m.pitchMean ? `${m.pitchMean} Hz · 起伏 ${m.pitchVariation} 半音` : '未测出' },
       { label: '停顿', val: `${m.pauses ?? 0} 次` },
@@ -3350,7 +3453,7 @@ function renderChemSubject() {
 
 function startChemQuiz(questions, label, backTo) {
   if (!Array.isArray(questions) || !questions.length) { toast('这里还没有题目'); return; }
-  chemQuizState = { list: questions.slice(), index: 0, label, backTo: backTo || renderChemSubject, chosen: null, revealed: false, results: [] };
+  chemQuizState = { list: questions.slice(), index: 0, label, backTo: backTo || renderChemSubject, chosen: null, revealed: false, results: [], cardText: '' };
   renderChemQuestion();
 }
 
@@ -3395,6 +3498,7 @@ function renderChemQuestion() {
         ` : '<div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>'}
       ` : `
         ${st.revealed ? `
+          ${st.cardText && st.cardText.trim() ? `<div class="chem-my-answer"><span class="tiny">我的答案</span><div>${esc(st.cardText.trim())}</div></div>` : ''}
           <div class="quiz-feedback ok chem-answer">
             <div class="qf-mark">答案要点</div>
             <div class="qf-explain">${esc(chemFmt(q.answer))}</div>
@@ -3404,6 +3508,7 @@ function renderChemQuestion() {
             <button class="btn primary" id="chemGotIt">我答对了</button>
           </div>
         ` : `
+          <textarea class="search-input chem-card-input" id="chemCardInput" rows="3" placeholder="先写下你的答案或思路（可对照答案要点自评）">${esc(st.cardText || '')}</textarea>
           <div class="chem-card-acts"><button class="btn primary" id="chemReveal">查看答案要点</button></div>
           <div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>
         `}
@@ -3425,16 +3530,17 @@ function renderChemQuestion() {
       });
     });
   } else {
-    view.querySelector('#chemReveal')?.addEventListener('click', () => { st.revealed = true; renderChemQuestion(); });
+    view.querySelector('#chemCardInput')?.addEventListener('input', e => { st.cardText = e.target.value; });
+    view.querySelector('#chemReveal')?.addEventListener('click', () => { st.cardText = view.querySelector('#chemCardInput')?.value ?? st.cardText; st.revealed = true; renderChemQuestion(); });
     view.querySelector('#chemGotIt')?.addEventListener('click', () => {
-      recordChemOutcome(q, true); pushResult(true, ''); st.index += 1; st.revealed = false; st.chosen = null; renderChemQuestion();
+      recordChemOutcome(q, true); pushResult(true, ''); st.index += 1; st.revealed = false; st.chosen = null; st.cardText = ''; renderChemQuestion();
     });
     view.querySelector('#chemNotSure')?.addEventListener('click', () => {
-      recordChemOutcome(q, false); pushResult(false, ''); st.index += 1; st.revealed = false; st.chosen = null; renderChemQuestion();
+      recordChemOutcome(q, false); pushResult(false, ''); st.index += 1; st.revealed = false; st.chosen = null; st.cardText = ''; renderChemQuestion();
     });
   }
-  view.querySelector('#chemNext')?.addEventListener('click', () => { st.index += 1; st.chosen = null; st.revealed = false; renderChemQuestion(); });
-  view.querySelector('#chemJump')?.addEventListener('click', () => { pushResult(null, ''); st.index += 1; st.chosen = null; st.revealed = false; renderChemQuestion(); });
+  view.querySelector('#chemNext')?.addEventListener('click', () => { st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; renderChemQuestion(); });
+  view.querySelector('#chemJump')?.addEventListener('click', () => { pushResult(null, ''); st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; renderChemQuestion(); });
   show(view);
 }
 
@@ -3482,6 +3588,9 @@ function renderChemResult() {
 
 // ---------- 科目页 ----------
 let enSearchQuery = '';
+let wordListFilter = 'all';
+let wordListQuery = '';
+let wordListUnitKey = '';
 
 function renderSubject() {
   curSubjectId = 'en';
@@ -3650,6 +3759,9 @@ function renderStats(backTo = renderMe) {
   const acc = today.total ? Math.round((today.correct / today.total) * 100) : null;
   const mathAcc = today.math ? Math.round((today.mathOk / today.math) * 100) : null;
   const grammarAcc = today.grammar ? Math.round((today.grammarOk / today.grammar) * 100) : null;
+  const focusDays = loadFocusDays(7);
+  const focusToday = focusDays[focusDays.length - 1] || { seconds: 0, sessions: 0 };
+  const focusWeekSec = focusDays.reduce((a, d) => a + d.seconds, 0);
 
   const enPct = enWords.length ? Math.round((enKnown / enWords.length) * 100) : 0;
   const mathPct = mathTotal ? Math.round((mathRight / mathTotal) * 100) : 0;
@@ -3736,6 +3848,15 @@ function renderStats(backTo = renderMe) {
           <span>今日练习 <b>${today.grammar || 0}</b></span>
           <span>正确率 <b>${grammarAcc === null ? '—' : grammarAcc + '%'}</b></span>
           <span>错题 <b>${grammarWrongCount()}</b></span>
+        </div>
+      </div>
+
+      <div class="section-label"><h2>专注</h2><span class="tiny">番茄钟</span></div>
+      <div class="card" style="padding:14px 16px 12px">
+        <div class="dist-legend">
+          <span>今日专注 <b>${focusToday.seconds >= 60 ? Math.round(focusToday.seconds / 60) + ' 分钟' : focusToday.seconds + ' 秒'}</b></span>
+          <span>完成番茄 <b>${focusToday.sessions}</b></span>
+          <span>近 7 天 <b>${Math.round(focusWeekSec / 60)} 分钟</b></span>
         </div>
       </div>
 
@@ -3935,35 +4056,114 @@ function renderWordList(unit) {
   resetCleanups();
   refreshStats();
   setTop(unitName(unit.unit), unit.title, renderSubject);
-
-  const view = el(`<section class="view has-foot"><div class="card" id="list" style="margin-top:8px"></div></section>`);
-  const list = view.querySelector('#list');
-  unit.words.forEach(w => {
-    const row = el(`
-      <div class="word-row">
-        <div class="grow">
-          <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
-          <div class="cn">${esc(w.cn)}</div>
+  const unitKey = String(unit.unit);
+  if (wordListUnitKey !== unitKey) {
+    wordListFilter = 'all';
+    wordListQuery = '';
+    wordListUnitKey = unitKey;
+  }
+  const known = learnedCount(unit.words);
+  const mastered = unit.words.filter(w => masteryOf(w) === STAGE.MASTERED).length;
+  const pct = unit.words.length ? Math.round((known / unit.words.length) * 100) : 0;
+  const view = el(`
+    <section class="view has-foot wordlist-view">
+      <div class="wordlist-head card">
+        <div class="wl-head-top">
+          <div class="wl-head-title">已学 ${known}/${unit.words.length} · 已掌握 ${mastered}</div>
+          <span class="wl-pct">${pct}%</span>
         </div>
-        ${masterDot(w)}
-        <button class="star ${app.favs.has(w.id) ? 'on' : ''}" aria-label="收藏">${app.favs.has(w.id) ? ICON.starFill : ICON.star}</button>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        <div class="wl-search">
+          <input class="search-input" id="wlSearch" placeholder="搜索本单元单词 / 释义" value="${esc(wordListQuery)}" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="wl-chips" id="wlChips">
+          ${[['all', '全部'], ['new', '未学'], ['learning', '学习中'], ['mastered', '已掌握'], ['fav', '收藏']].map(([k, label]) =>
+            `<button class="wl-chip ${wordListFilter === k ? 'on' : ''}" data-f="${k}">${label}<em id="wlCount-${k}"></em></button>`).join('')}
+        </div>
       </div>
-    `);
-    row.querySelector('.star').addEventListener('click', e => {
-      e.stopPropagation();
-      const on = toggleFavorite(w.id);
-      app.favs = loadFavorites();
-      e.currentTarget.classList.toggle('on', on);
-      e.currentTarget.innerHTML = on ? ICON.starFill : ICON.star;
-    });
-    row.querySelector('.grow').addEventListener('click', () => renderWordDetail(w, unit));
-    list.appendChild(row);
-  });
-
+      <div class="card" id="list" style="margin-top:10px"></div>
+      <div class="wordlist-empty tiny" id="wlEmpty" hidden>没有符合条件的单词，换个筛选或关键词试试</div>
+    </section>
+  `);
+  const list = view.querySelector('#list');
+  const searchInput = view.querySelector('#wlSearch');
+  const emptyEl = view.querySelector('#wlEmpty');
   const foot = el(`<div class="wordlist-foot"><button class="btn ghost" id="b1">背本单元</button><button class="btn primary" id="b2">默写本单元</button></div>`);
-  foot.querySelector('#b1').addEventListener('click', () => startStudy(unit.words, unitName(unit.unit), () => renderWordList(unit)));
-  foot.querySelector('#b2').addEventListener('click', () => startDictation(unit.words, unitName(unit.unit), 'en', () => renderWordList(unit)));
   view.appendChild(foot);
+  const b1 = foot.querySelector('#b1');
+  const b2 = foot.querySelector('#b2');
+  let visibleNow = unit.words;
+
+  const matchFilter = w => {
+    const m = masteryOf(w);
+    if (wordListFilter === 'new') return m < STAGE.LEARNING;
+    if (wordListFilter === 'learning') return m >= STAGE.LEARNING && m < STAGE.MASTERED;
+    if (wordListFilter === 'mastered') return m === STAGE.MASTERED;
+    if (wordListFilter === 'fav') return app.favs.has(w.id);
+    return true;
+  };
+  const paint = () => {
+    const counts = { all: unit.words.length, new: 0, learning: 0, mastered: 0, fav: 0 };
+    for (const w of unit.words) {
+      const m = masteryOf(w);
+      if (m < STAGE.LEARNING) counts.new += 1;
+      else if (m < STAGE.MASTERED) counts.learning += 1;
+      else counts.mastered += 1;
+      if (app.favs.has(w.id)) counts.fav += 1;
+    }
+    for (const k of Object.keys(counts)) {
+      const e = view.querySelector(`#wlCount-${k}`);
+      if (e) e.textContent = counts[k];
+    }
+    view.querySelectorAll('.wl-chip').forEach(b => b.classList.toggle('on', b.dataset.f === wordListFilter));
+    const q = wordListQuery.trim().toLowerCase();
+    const visible = unit.words.filter(w => matchFilter(w) && (!q || w.en.toLowerCase().includes(q) || w.cn.toLowerCase().includes(q)));
+    visibleNow = visible;
+    list.innerHTML = '';
+    visible.forEach(w => {
+      const row = el(`
+        <div class="word-row">
+          <div class="grow">
+            <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
+            <div class="cn">${esc(w.cn)}</div>
+          </div>
+          ${masterDot(w)}
+          <button class="star ${app.favs.has(w.id) ? 'on' : ''}" aria-label="收藏">${app.favs.has(w.id) ? ICON.starFill : ICON.star}</button>
+        </div>
+      `);
+      row.querySelector('.star').addEventListener('click', e => {
+        e.stopPropagation();
+        toggleFavorite(w.id);
+        app.favs = loadFavorites();
+        paint();
+      });
+      row.querySelector('.grow').addEventListener('click', () => renderWordDetail(w, unit));
+      list.appendChild(row);
+    });
+    emptyEl.hidden = visible.length > 0;
+    const isFiltered = visible.length !== unit.words.length;
+    b1.textContent = isFiltered ? `背这 ${visible.length} 词` : '背本单元';
+    b2.textContent = isFiltered ? `默写这 ${visible.length} 词` : '默写本单元';
+    b1.disabled = visible.length === 0;
+    b2.disabled = visible.length === 0;
+  };
+  view.querySelectorAll('.wl-chip').forEach(b => {
+    b.addEventListener('click', () => { wordListFilter = b.dataset.f; paint(); });
+  });
+  let wlTimer = 0;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(wlTimer);
+    wlTimer = setTimeout(() => { wordListQuery = searchInput.value; paint(); }, 100);
+  });
+  b1.addEventListener('click', () => {
+    if (!visibleNow.length) return;
+    startStudy(visibleNow, unitName(unit.unit), () => renderWordList(unit));
+  });
+  b2.addEventListener('click', () => {
+    if (!visibleNow.length) return;
+    startDictation(visibleNow, unitName(unit.unit), 'en', () => renderWordList(unit));
+  });
+  paint();
   show(view);
 }
 
@@ -5691,13 +5891,19 @@ function openDraftPad(item, opts = {}) {
   let cur = null;
   const pointers = new Map();
   let pinch = null;
-  const getPt = (e) => {
+  let suppressTapUntil = 0;
+  // 把客户端坐标换算成草稿区内部布局坐标（兼容全局字号 zoom）
+  const toLocal = (clientX, clientY) => {
     const br = draftBody.getBoundingClientRect();
-    const w = rect ? rect.width : (br.width || 1);
-    const h = rect ? rect.height : (br.height || 1);
-    const x = (e.clientX - br.left - panX) / zoom;
-    const y = (e.clientY - br.top - panY) / zoom;
-    return [x / w, y / h];
+    const sx = br.width / Math.max(1, draftBody.offsetWidth || 1);
+    const sy = br.height / Math.max(1, draftBody.offsetHeight || 1);
+    return { x: (clientX - br.left) / (sx || 1), y: (clientY - br.top) / (sy || 1) };
+  };
+  const getPt = (e) => {
+    const p = toLocal(e.clientX, e.clientY);
+    const w = rect ? rect.width : (draftBody.offsetWidth || 1);
+    const h = rect ? rect.height : (draftBody.offsetHeight || 1);
+    return [((p.x - panX) / zoom) / w, ((p.y - panY) / zoom) / h];
   };
   const pDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
   const pMid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -5714,6 +5920,7 @@ function openDraftPad(item, opts = {}) {
       scheduleRedraw();
     } else if (pointers.size === 2) {
       // 双指：取消刚起笔的那一笔，进入缩放/平移
+      suppressTapUntil = Date.now() + 500;
       if (cur) {
         const idx = st.strokes.indexOf(cur);
         if (idx >= 0) st.strokes.splice(idx, 1);
@@ -5722,25 +5929,22 @@ function openDraftPad(item, opts = {}) {
         updateHistoryUi();
         redraw();
       }
-      const [a, b] = [...pointers.values()];
-      pinch = { d0: pDist(a, b), zoom0: zoom, pan0: { x: panX, y: panY }, mid0: pMid(a, b) };
+      const ps = [...pointers.values()].map(pt => toLocal(pt.x, pt.y));
+      pinch = { d0: pDist(ps[0], ps[1]), zoom0: zoom, pan0: { x: panX, y: panY }, mid0: pMid(ps[0], ps[1]) };
     }
   });
   canvas.addEventListener('pointermove', (e) => {
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size >= 2 && pinch) {
       e.preventDefault();
-      const [a, b] = [...pointers.values()];
-      const br = draftBody.getBoundingClientRect();
-      const scale = Math.max(1, Math.min(4, pinch.zoom0 * (pDist(a, b) / pinch.d0)));
-      const m = pMid(a, b);
-      const mx0 = pinch.mid0.x - br.left, my0 = pinch.mid0.y - br.top;
-      const mx = m.x - br.left, my = m.y - br.top;
-      const bx = (mx0 - pinch.pan0.x) / pinch.zoom0;
-      const by = (my0 - pinch.pan0.y) / pinch.zoom0;
+      const ps = [...pointers.values()].map(pt => toLocal(pt.x, pt.y));
+      const scale = Math.max(1, Math.min(4, pinch.zoom0 * (pDist(ps[0], ps[1]) / pinch.d0)));
+      const m = pMid(ps[0], ps[1]);
+      const bx = (pinch.mid0.x - pinch.pan0.x) / pinch.zoom0;
+      const by = (pinch.mid0.y - pinch.pan0.y) / pinch.zoom0;
       zoom = scale;
-      panX = mx - zoom * bx;
-      panY = my - zoom * by;
+      panX = m.x - zoom * bx;
+      panY = m.y - zoom * by;
       applyView();
       return;
     }
@@ -5762,22 +5966,23 @@ function openDraftPad(item, opts = {}) {
   };
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
-  // 双击画布：在 1x 与 2x 之间切换
+  // 双击画布：在 1x 与 2x 之间切换（双指缩放后不触发）
   let lastTap = 0;
   canvas.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'mouse') return;
+    if (pointers.size > 0 || Date.now() < suppressTapUntil) { lastTap = 0; return; }
     const now = Date.now();
     if (now - lastTap < 300) {
-      const br = draftBody.getBoundingClientRect();
-      setZoom(zoom > 1.05 ? 1 : 2, e.clientX - br.left, e.clientY - br.top);
+      const p = toLocal(e.clientX, e.clientY);
+      setZoom(zoom > 1.05 ? 1 : 2, p.x, p.y);
       applyView();
       lastTap = 0;
     } else lastTap = now;
   });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const br = draftBody.getBoundingClientRect();
-    setZoom(zoom * (e.deltaY < 0 ? 1.12 : 0.89), e.clientX - br.left, e.clientY - br.top);
+    const p = toLocal(e.clientX, e.clientY);
+    setZoom(zoom * (e.deltaY < 0 ? 1.12 : 0.89), p.x, p.y);
   }, { passive: false });
 
   overlay.querySelectorAll('.draft-tool[data-tool]').forEach(b => {

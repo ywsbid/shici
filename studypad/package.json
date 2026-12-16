@@ -1,6 +1,6 @@
 {
   "name": "studypad",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "private": true,
   "type": "module",
   "description": "墨知 — 简洁的多科目学习应用（英语、数学）",

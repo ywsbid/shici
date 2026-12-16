@@ -2,7 +2,7 @@
 const BE_VERBS = new Set(['am', 'is', 'are', 'was', 'were', 'be', 'been', 'being']);
 const MODALS = new Set(['can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must', 'do', 'does', 'did', 'have', 'has', 'had']);
 const COMMON_VERBS = new Set(('study go come like want need play watch work live speak read write eat drink get make take see look listen help learn teach know think say tell ask answer run walk swim sing dance buy sell give put find keep begin start stop finish use try call feel become leave bring wear drive ride fly jump sit stand sleep wake wash clean cook open close wait meet join visit travel enjoy love hate hope wish remember forget understand change turn move show share protect improve develop grow happen arrive return reach pass fail win lose choose decide plan prepare spend save waste pollute recycle reduce reuse produce provide offer allow suggest advise invite encourage support praise blame thank apologize agree discuss prefer practice repeat copy bring build carry climb count cover cross describe draw drop fall fill follow grow hear hold hope hurry introduce invite jump keep knock laugh learn lend let lie lift listen look lose make manage marry mean meet mend mind miss move need notice offer open order own pass pay pick plan point practice prefer prepare promise pull push put raise reach realize receive recognize refuse relax remember remind repair repeat reply report rest return ride ring rise roll save say see seem sell send serve set shake share shine shoot shout show shut sing sink sit sleep slide smell smile speak spell spend stand start stay steal stick stop study succeed suggest swim take talk taste teach tear tell thank think throw touch travel treat try turn understand use visit wait wake walk want warn wash waste watch wear win wipe wish wonder work worry write').split(/\s+/));
-const COMMON_NOUNS = new Set('hand finger book apple pen desk chair teacher student school bag cat dog car bus bike boy girl man woman child children person people friend family brother sister mother father parent head eye ear nose mouth arm leg foot heart room door table window computer phone class classroom lesson homework bed kitchen garden city town village country world place home house street road park shop store restaurant hospital bank station airport water milk bread rice egg meat fish chicken fruit vegetable potato tomato breakfast lunch dinner cake time day week month year morning afternoon evening night weather rain snow wind sun moon sky tree flower grass river lake sea mountain animal panda tiger lion elephant tiger bird horse music movie film game sport sports football basketball photo picture story song question answer problem idea plan way reason example number name age birthday holiday festival gift letter message email news paper card map key clock watch box bottle cup glass plate knife fork spoon bowl toy doll ball kite bicycle train plane ship boat ticket money price shop market'.split(/\s+/));
+const COMMON_NOUNS = new Set('hand finger book apple pen desk chair teacher student school bag cat dog car bus bike boy girl man woman child children person people friend family brother sister mother father parent head eye ear nose mouth arm leg foot heart room door table window computer phone class classroom lesson homework bed kitchen garden city town village country world place home house street road park shop store restaurant hospital bank station airport water milk bread rice egg meat fish chicken fruit vegetable potato tomato breakfast lunch dinner cake time day week month year morning afternoon evening night weather rain snow wind sun moon sky tree flower grass river lake sea mountain animal panda tiger lion elephant tiger bird horse music movie film game sport sports football basketball photo picture story song question answer problem idea plan way reason example number name age birthday holiday festival gift letter message email news paper card map key clock watch box bottle cup glass plate knife fork spoon bowl toy doll ball kite bicycle train plane ship boat ticket money price shop market banana orange pear grape watermelon strawberry hamburger sandwich noodle noodles soup salad candy chocolate cookie biscuit cheese butter juice tea coffee bottle cup bowl plate knife fork spoon toy doll robot balloon gift present umbrella clothes shirt skirt dress coat hat shoe shoes sock socks trousers jeans window wall roof floor lamp light mirror sofa bed blanket pillow towel soap brush toothbrush comb camera radio television TV video diary notebook ruler eraser pencil pen bag backpack box basket key wallet purse ring necklace watch clock calendar photo newspaper magazine dictionary map ticket coin stamp card letter email message website computer laptop tablet phone screen mouse keyboard printer paper notebook'.split(/\s+/));
 const UNCOUNTABLE = new Set('water milk bread rice time music homework information news weather work money advice furniture air food tea coffee juice meat chicken fish fruit sugar salt paper'.split(/\s+/));
 const DETS = new Set(['a', 'an', 'the', 'my', 'your', 'his', 'her', 'its', 'our', 'their', 'this', 'that', 'these', 'those', 'some', 'any', 'no', 'every', 'each', 'either', 'neither', 'another', 'other', 'all', 'both', 'many', 'much', 'few', 'several']);
 const PREPOSITIONS = new Set(['with', 'to', 'for', 'from', 'of', 'by', 'about', 'at', 'in', 'on', 'without', 'after', 'before', 'between', 'among', 'near', 'around', 'behind', 'under', 'over', 'into', 'onto', 'through', 'during', 'against']);
@@ -33,6 +33,13 @@ const IRREGULAR_VERBS = {
   worn: 'wear', threw: 'throw', thrown: 'throw', understood: 'understand', woke: 'wake',
 };
 const BARE_VERB_AFTER_BE = new Set(['agree', 'disagree', 'know', 'understand', 'believe', 'want', 'need', 'like', 'love', 'hope', 'wish', 'think', 'feel']);
+const PRONOUNS = new Set('i you he she it we they me him her us them my your his its our their mine yours hers ours theirs myself yourself himself herself itself ourselves yourselves themselves this that these those who whom whose which what someone somebody anyone anybody everyone everybody nobody nothing anything something everything'.split(/\s+/));
+const COMMON_ADVERBS = new Set('very really quite too also only just still already yet ever never always usually often sometimes seldom rarely soon now then here there today tomorrow yesterday again together almost even still maybe perhaps well fast hard late early'.split(/\s+/));
+const NON_SUBJECT_WORDS = new Set(['please', 'let', 'there', 'here', 'and', 'but', 'or', 'so', 'because', 'if', 'when', 'while', 'although', 'though', 'that']);
+const CONTRACTION_VERBS = /^(?:it's|he's|she's|that's|there's|what's|who's|i'm|we're|they're|you're|i've|we've|they've|you've|i'll|we'll|they'll|you'll|he'll|she'll|i'd|we'd|they'd|you'd|he'd|she'd|don't|doesn't|didn't|isn't|aren't|wasn't|weren't|can't|couldn't|won't|wouldn't|shouldn't|mustn't|haven't|hasn't|hadn't)$/;
+const COMPARATIVE_WORDS = new Set('better worse taller shorter longer bigger smaller happier older younger faster slower higher lower stronger weaker easier harder earlier later cheaper richer poorer cleaner dirtier safer quieter louder brighter darker warmer cooler hotter colder nicer prettier heavier lighter thinner thicker wider narrower deeper closer'.split(/\s+/));
+const OBJECT_VERBS = new Set('like likes love loves hate hates eat eats buy buys have has want wants need needs see sees drink drinks make makes find finds wear wears give gives take takes read reads write writes'.split(/\s+/));
+const BARE_OK_NOUNS = new Set('football basketball volleyball baseball tennis badminton chess music breakfast lunch dinner English Chinese math maths science history art PE sport sports'.split(/\s+/));
 
 function buildIndex(words) {
   const m = new Map();
@@ -43,9 +50,12 @@ function buildIndex(words) {
   return m;
 }
 
+function posHas(pos, tag) {
+  return new RegExp('(^|[^a-z])' + tag + '\\.', 'i').test(String(pos || ''));
+}
 function hasNounPos(tok, idx) {
   const w = idx.get(tok) || idx.get(tok.replace(/s$/, ''));
-  return !!(w && /n\./i.test(w.pos || ''));
+  return !!(w && posHas(w.pos, 'n'));
 }
 
 function isNoun(tok, idx) {
@@ -80,7 +90,7 @@ function isPluralSubject(tok, idx) {
 function isVerb(tok, idx) {
   const t = String(tok || '').toLowerCase();
   const w = idx.get(t);
-  return !!(w && /v\./i.test(w.pos || '')) || COMMON_VERBS.has(t);
+  return !!(w && posHas(w.pos, 'v')) || COMMON_VERBS.has(t);
 }
 
 // 把动词变形（三单 / 过去式 / ing）还原成原形，找不到返回 ''
@@ -125,11 +135,14 @@ function isSingularSubject(tok, idx) {
   if (!t || t.length < 2) return false;
   if (['i', 'you', 'we', 'they', 'people', 'police', 'cattle', 'me', 'him', 'her', 'us', 'them'].includes(t)) return false;
   if (MODALS.has(t) || BE_VERBS.has(t) || DETS.has(t) || PREPOSITIONS.has(t)) return false;
-  if (/n't$/.test(t)) return false;
+  if (/n't$/.test(t) || /'/.test(t)) return false;
+  if (NON_SUBJECT_WORDS.has(t) || COMMON_ADVERBS.has(t) || /ly$/.test(t)) return false;
   if (isPluralSubject(t, idx)) return false;
   if (['he', 'she', 'it', 'this', 'that'].includes(t)) return true;
+  if (PRONOUNS.has(t)) return false;
   if (isNoun(t, idx)) return true;
-  if (isVerb(t, idx)) return false;
+  if (isVerb(t, idx) || verbBase(t, idx)) return false;
+  if (isAdjective(t, idx)) return false;
   if (/^[a-z][a-z'\-]*$/.test(t)) return true;
   return false;
 }
@@ -139,18 +152,20 @@ function isAdjective(tok, idx) {
   if (!t) return false;
   if (COMMON_ADJS.has(t)) return true;
   const w = idx.get(t);
-  return !!(w && /adj\./i.test(w.pos || ''));
+  return !!(w && posHas(w.pos, 'adj'));
 }
 
-// 未知词（词典里查不到、也不在常见小词里）当作名词/内容词候选
+// 确认是名词（用于“连续名词堆叠”，避免把代词/副词/不认识的词误当名词）
 function isNounLike(tok, idx) {
   const t = String(tok || '').toLowerCase();
-  if (!t) return false;
-  if (isNoun(t, idx)) return true;
-  if (idx.get(t) || COMMON_VERBS.has(t) || DETS.has(t) || PREPOSITIONS.has(t) || MODALS.has(t) ||
-      BE_VERBS.has(t) || COMMON_ADJS.has(t) || LINK_VERBS.has(t) || SUBORDINATORS.has(t) || INTERJECTIONS.has(t)) return false;
+  if (!t || t.length < 2) return false;
+  if (PRONOUNS.has(t) || DETS.has(t) || PREPOSITIONS.has(t) || MODALS.has(t) || BE_VERBS.has(t) ||
+      COMMON_ADVERBS.has(t) || SUBORDINATORS.has(t) || INTERJECTIONS.has(t) || /'/.test(t)) return false;
   if (/ly$/.test(t)) return false;
-  return /^[a-z][a-z'\-]{1,}$/.test(t);
+  if (isVerb(t, idx) || verbBase(t, idx)) return false;
+  if (IRREGULAR_PLURAL_SINGULAR[t] || COMMON_NOUNS.has(t) || UNCOUNTABLE.has(t) || hasNounPos(t, idx)) return true;
+  const base = singularForm(t);
+  return base !== t && (COMMON_NOUNS.has(base) || UNCOUNTABLE.has(base) || hasNounPos(base, idx));
 }
 
 // 是否是分句里的谓语动词（排除原形不定式、情态动词后、进行/过去分词）
@@ -309,6 +324,7 @@ export function analyzeSentence(sentence, word, words = []) {
     if (!next) return;
     const low = t.low, nx = next.low;
     if (MODALS.has(low) || BE_VERBS.has(low) || PREPOSITIONS.has(low) || DETS.has(low) || /n't$/.test(low)) return;
+    if (ts[i - 1] && ts[i - 1].low === 'and') return; // 并列主语单独判断
     if (['is', 'are', 'am', 'was', 'were'].includes(nx)) {
       if (low === 'i') {
         const right = nx === 'was' ? 'was' : 'am';
@@ -322,6 +338,11 @@ export function analyzeSentence(sentence, word, words = []) {
       }
     } else if (nx === "don't" && isSingularSubject(low, idx) && !(ts[i - 1] && PREPOSITIONS.has(ts[i - 1].low))) {
       add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，否定要用 doesn't，不用 don't。`, 20);
+    } else if (isPluralSubject(low, idx) && /(s|es)$/.test(nx) && !SINGULAR_S_WORDS.has(nx) && !BE_VERBS.has(nx) && !MODALS.has(nx)) {
+      const base = verbBase(nx, idx);
+      if (base && base !== nx && isVerb(base, idx)) {
+        add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是复数，动词用原形 ${base}，不用三单形式 ${next.raw}。`, 20);
+      }
     } else if (!BE_VERBS.has(nx) && !MODALS.has(nx) && isVerb(nx, idx) && !/(s|ed|ing)$/.test(nx) && isSingularSubject(low, idx) && !(ts[i - 1] && PREPOSITIONS.has(ts[i - 1].low))) {
       add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，动词要用三单形式 ${thirdPerson(nx)}，不用 ${next.raw}。`, 20);
     }
@@ -433,12 +454,19 @@ export function analyzeSentence(sentence, word, words = []) {
     }
   });
 
-  // 13b. a/an + 不可数名词
+  // 13b. a/an + 不可数名词（fruit / chicken / fish / tea 等可作可数名词的除外）
+  const UNC_AMBIG = new Set(['fruit', 'chicken', 'fish', 'food', 'tea', 'coffee', 'paper', 'time', 'work', 'juice', 'meat']);
   const uncRe = /\b(a|an)\s+([A-Za-z]+)\b/g;
   while ((m = uncRe.exec(s))) {
-    if (UNCOUNTABLE.has(m[2].toLowerCase())) {
+    const uw = m[2].toLowerCase();
+    if (UNCOUNTABLE.has(uw) && !UNC_AMBIG.has(uw)) {
       add('warn', 'grammar', `不可数名词前不用 ${m[1]}：${m[1]} ${m[2]}`, `「${m[2]}」是不可数名词，前面不加 a/an，直接用 ${m[2]}。`, 8);
     }
+  }
+
+  // 13b2. suggest sb to do 搭配错误
+  if (/\b(suggest|suggests|suggested)\s+(me|you|him|her|us|them|my|sb)\s+to\s+[a-z]+/i.test(s)) {
+    add('warn', 'wording', 'suggest 后面不接 sb to do', 'suggest 不用于 suggest sb to do；常用 suggest doing sth 或 suggest that sb (should) do sth。', 10);
   }
 
   // 13c. 情态动词 / 助动词 + 动词必须用原形
@@ -459,7 +487,7 @@ export function analyzeSentence(sentence, word, words = []) {
     const be = ts[i + 1];
     if (!be || !['is', 'are', 'was', 'were'].includes(be.low)) return;
     let j = i + 2;
-    if (ts[j] && (DETS.has(ts[j].low) || ts[j].low === 'many' || ts[j].low === 'some' || /^(two|three|four|five|six|seven|eight|nine|ten|several|few)$/.test(ts[j].low))) j++;
+    if (ts[j] && (DETS.has(ts[j].low) || ts[j].low === 'many' || ts[j].low === 'much' || ts[j].low === 'some' || /^(two|three|four|five|six|seven|eight|nine|ten|several|few)$/.test(ts[j].low))) j++;
     const noun = ts[j];
     if (!noun) return;
     const plural = isPluralNoun(noun.low, idx) || !!IRREGULAR_PLURAL_SINGULAR[noun.low];
@@ -468,6 +496,8 @@ export function analyzeSentence(sentence, word, words = []) {
       add('error', 'grammar', `There ${be.raw} ${noun.raw} 单复数不一致`, `后面是复数名词 ${noun.raw}，要用 There ${be.low === 'was' ? 'were' : 'are'} ${noun.raw}。`, 14);
     } else if (singular && (be.low === 'are' || be.low === 'were')) {
       add('error', 'grammar', `There ${be.raw} ${noun.raw} 单复数不一致`, `后面是单数名词 ${noun.raw}，要用 There ${be.low === 'were' ? 'was' : 'is'} ${noun.raw}。`, 14);
+    } else if (UNCOUNTABLE.has(noun.low) && (be.low === 'are' || be.low === 'were')) {
+      add('error', 'grammar', `There ${be.raw} ${noun.raw} 单复数不一致`, `「${noun.raw}」是不可数名词，be 动词用单数：There ${be.low === 'were' ? 'was' : 'is'} ${noun.raw}。`, 14);
     }
   });
 
@@ -510,6 +540,102 @@ export function analyzeSentence(sentence, word, words = []) {
     }
   }
 
+  // 15b. 双比较级 / 最高级
+  const moreRe = /\b(more|most)\s+([a-z]+)\b/gi;
+  while ((m = moreRe.exec(s))) {
+    const adj = m[2].toLowerCase();
+    if (COMPARATIVE_WORDS.has(adj) || (m[1].toLowerCase() === 'most' && /est$/.test(adj) && adj.length > 4 && !['best','worst','east','west','fast','last','past','test','rest','nest','guest','honest','forest'].includes(adj))) {
+      add('error', 'grammar', `双比较级：${m[1]} ${m[2]}`, `形容词比较级/最高级不能和 ${m[1]} 连用：直接用 ${adj}，或用 ${m[1]} + 形容词原级（如 ${m[1]} beautiful）。`, 12);
+    }
+  }
+
+  // 15c. 现在完成时和明确过去时间连用
+  if (/\b(have|has)\s+(?:\w+ed|been|done|gone|seen|eaten|taken|given|known|written|spoken|broken|chosen|driven|fallen|forgotten|got|gotten|heard|held|left|lost|made|met|paid|read|said|sent|spent|sold|told|thought|won)\b[^.!?]*\b(?:yesterday|last\s+(?:week|month|year|night|weekend|summer|winter)|\d+\s+years?\s+ago|in\s+(?:19|20)\d{2})\b/i.test(s)) {
+    add('warn', 'grammar', '现在完成时不能和明确过去时间连用', 'have/has done 表示到现在为止的经历或结果，不能和 yesterday / last year / ... ago / in 2020 等明确过去时间连用，改用一般过去时。', 12);
+  }
+
+  // 15d. if 条件从句里用 will
+  if (/\bif\s+(?:[a-z']+\s+){0,3}will\s+[a-z]+/i.test(s)) {
+    add('warn', 'grammar', 'if 条件从句不用 will', 'if 引导的条件状语从句用一般现在时表示将来：If I am free, I will go.（不要写 If I will be free）。', 12);
+  }
+
+  // 15e. 并列主语 + 单数谓语
+  ts.forEach((t, i) => {
+    if (t.low !== 'and') return;
+    const a = ts[i - 1], b = ts[i + 1];
+    if (!a || !b) return;
+    if (UNCOUNTABLE.has(a.low) || UNCOUNTABLE.has(b.low)) return;
+    let found = null;
+    for (let j = i + 1; j < Math.min(ts.length, i + 4); j++) {
+      if (['is', 'was', 'has', 'does'].includes(ts[j].low)) { found = ts[j]; break; }
+      if (['are', 'were', 'have', 'do'].includes(ts[j].low)) break;
+    }
+    if (found) {
+      const fix = found.low === 'is' ? 'are' : found.low === 'was' ? 'were' : found.low === 'has' ? 'have' : 'do';
+      add('error', 'grammar', `并列主语：${a.raw} and ${b.raw} ${found.raw}`, `「${a.raw} and ${b.raw}」是两个人/物，谓语要用复数形式 ${fix}，不用 ${found.raw}。`, 14);
+    }
+  });
+
+  // 15f. 可数名词单数裸用（like apple / eat banana）
+  ts.forEach((t, i) => {
+    const prev = ts[i - 1];
+    let afterVerb = prev && OBJECT_VERBS.has(prev.low);
+    // 并列宾语：I like apple and banana 里的 banana
+    if (!afterVerb && prev && ['and', 'or'].includes(prev.low)) {
+      const n1 = ts[i - 2], v = ts[i - 3];
+      if (n1 && v && OBJECT_VERBS.has(v.low) && isNoun(n1.low, idx)) afterVerb = true;
+    }
+    if (!afterVerb) return;
+    const low = t.low;
+    if (UNCOUNTABLE.has(low) || BARE_OK_NOUNS.has(low) || isPluralNoun(low, idx) || IRREGULAR_PLURAL_SINGULAR[low]) return;
+    if (!isNoun(low, idx) || /s$/.test(low)) return;
+    const art = /^[aeiou]/.test(low) && !/^(hour|honest|honor|honour|heir)/.test(low) ? 'an' : 'a';
+    add('warn', 'grammar', `可数名词单数裸用：${t.raw}`, `可数名词单数 ${t.raw} 不能单独使用：泛指一类事物用复数 ${pluralOf(low)}，表示“一个”用 ${art} ${low}。`, 8);
+  });
+
+  // 15g. 双重否定
+  if (/\b(don't|doesn't|didn't|can't|couldn't|won't|wouldn't|isn't|aren't|wasn't|weren't|never)\b[^.!?]*\b(nothing|nobody|nowhere|neither)\b/i.test(s) || /\bnever\b[^.!?]*\bnothing\b/i.test(s)) {
+    add('warn', 'grammar', '双重否定', '英语里一个分句通常只用一个否定词；don\'t know nothing 应改为 don\'t know anything 或 know nothing。', 10);
+  }
+
+  // 15h. have/has/had + 过去式（应为过去分词）
+  const WRONG_PP = { went: 'gone', came: 'come', saw: 'seen', did: 'done', ate: 'eaten', took: 'taken', gave: 'given', wrote: 'written', spoke: 'spoken', broke: 'broken', chose: 'chosen', drove: 'driven', fell: 'fallen', forgot: 'forgotten', got: 'gotten', knew: 'known', ran: 'run', sang: 'sung', swam: 'swum', wore: 'worn', threw: 'thrown', grew: 'grown', drew: 'drawn', flew: 'flown', drank: 'drunk', began: 'begun', rang: 'rung', rode: 'ridden', rose: 'risen', shook: 'shaken', stole: 'stolen' };
+  const ppRe = /\b(have|has|had)\s+([a-z]+)\b/gi;
+  while ((m = ppRe.exec(s))) {
+    const bad = m[2].toLowerCase();
+    if (WRONG_PP[bad]) add('error', 'grammar', `过去分词：${m[1]} ${m[2]}`, `have/has/had 后面用过去分词：${m[1]} ${WRONG_PP[bad]}，不用过去式 ${m[2]}。`, 14);
+  }
+
+  // 15i. 比较级后的 than 误写成 then
+  if (/\b(taller|shorter|longer|bigger|smaller|happier|older|younger|faster|slower|higher|lower|stronger|weaker|easier|harder|earlier|later|cheaper|richer|poorer|cleaner|safer|quieter|louder|brighter|darker|warmer|cooler|hotter|colder|nicer|prettier|heavier|lighter|thinner|thicker|wider|narrower|deeper|closer|better|worse|more|less)\s+then\b/i.test(s)) {
+    add('warn', 'wording', '比较级后用 than，不是 then', '表示“比”用 than；then 是“然后”。', 8);
+  }
+
+  // 15j. Its 少了撇号
+  if (/\bits\s+(a|an|the|very|so|too|not|going|time)\b/i.test(s)) {
+    add('error', 'grammar', 'Its 少了撇号：应为 It\'s', 'Its 是“它的”（所有格）；“它是”要写成 It\'s（It is 的缩写）。', 12);
+  }
+
+  // 15k. 介词后直接跟动词原形，应用 -ing
+  ts.forEach((t, i) => {
+    if (!PREPOSITIONS.has(t.low) || t.low === 'to') return;
+    const next = ts[i + 1];
+    if (!next) return;
+    if (!isVerb(next.low, idx) && !verbBase(next.low, idx)) return;
+    if (isNoun(next.low, idx)) return;
+    const vb = verbBase(next.low, idx);
+    if (/(ing|ed)$/.test(next.low) && vb && vb !== next.low) return;
+    const base = isVerb(next.low, idx) ? next.low : (vb && vb !== next.low ? vb : '');
+    if (!base) return;
+    add('error', 'grammar', `介词 ${t.raw} 后面的动词用 -ing：${t.raw} ${next.raw}`, `介词 ${t.raw} 后面接动词要用 -ing 形式：${t.raw} ${ingOf(base)}。`, 14);
+  });
+
+  // 15l. want/plan/decide + to + doing（to 后用原形）
+  if (/\b(want|wants|wanted|need|needs|needed|hope|hopes|hoped|plan|plans|planned|decide|decides|decided|try|tries|tried|learn|learns|learned|agree|agrees|agreed)\s+to\s+([a-z]+ing)\b/i.test(s)) {
+    const mm = s.match(/\b(want|wants|wanted|need|needs|needed|hope|hopes|hoped|plan|plans|planned|decide|decides|decided|try|tries|tried|learn|learns|learned|agree|agrees|agreed)\s+to\s+([a-z]+ing)\b/i);
+    add('error', 'grammar', `to 后面用动词原形：${mm[1]} to ${mm[2]}`, `「${mm[1]} to」后面接动词原形，不用 -ing 形式。`, 12);
+  }
+
   // 16. 句子长度与格式
   if (wordCount < 3) add('warn', 'structure', '句子太短', `只有 ${wordCount} 个词，句子偏短；语法没问题的话不影响得分。`, 0);
   else if (wordCount === 3) add('warn', 'structure', '内容偏短', `只有 3 个词，可以补充时间、地点、原因等信息，让句子更完整（不扣分）。`, 0);
@@ -548,9 +674,11 @@ export function analyzeSentence(sentence, word, words = []) {
   });
 
   // 16d. 实义动词后面直接跟形容词（缺 be 或应改副词）
+  const SAME_FORM_ADVERBS = new Set(['hard', 'fast', 'late', 'early', 'high', 'low', 'well', 'much', 'more', 'most', 'better', 'best']);
   ts.forEach((t, i) => {
     const next = ts[i + 1];
     if (!next) return;
+    if (SAME_FORM_ADVERBS.has(next.low)) return;
     if (!isAdjective(next.low, idx)) return;
     if (LINK_VERBS.has(t.low)) return;
     const prev = ts[i - 1];
@@ -561,17 +689,32 @@ export function analyzeSentence(sentence, word, words = []) {
   });
 
   // 16e. 连续堆多个名词（中间没有介词/连词/动词）
-  let runStart = -1;
+  // 规则：连续 3 个以上“名词候选”，且其中至少 2 个是确认名词；中间夹一个拼错的词（如 pople）也算
+  const stackInfo = t => {
+    if (isNounLike(t.low, idx)) return { ok: true, confident: true };
+    const low = t.low;
+    if (!low || low.length < 2) return { ok: false };
+    if (PRONOUNS.has(low) || DETS.has(low) || PREPOSITIONS.has(low) || MODALS.has(low) || BE_VERBS.has(low) ||
+        COMMON_ADVERBS.has(low) || SUBORDINATORS.has(low) || INTERJECTIONS.has(low) || COMMON_ADJS.has(low) ||
+        LINK_VERBS.has(low) || /ly$/.test(low) || /'/.test(low) || CONTRACTION_VERBS.test(low)) return { ok: false };
+    if (isVerb(low, idx) || verbBase(low, idx) || isAdjective(low, idx)) return { ok: false };
+    if (idx.get(low)) return { ok: false }; // 词典里查得到但不是名词，说明不是拼错的名词
+    return { ok: true, confident: false };
+  };
+  let runStart = -1, runConfident = 0;
   const flushRun = end => {
-    if (runStart >= 0 && end - runStart >= 3) {
+    if (runStart >= 0 && end - runStart >= 3 && runConfident >= 2) {
       const words = ts.slice(runStart, end).map(x => x.raw).join(' ');
       add('warn', 'structure', `连续名词堆叠：${words}`, `几个名词直接堆在一起，缺少介词、连词或动词把它们连起来。`, 12);
     }
     runStart = -1;
+    runConfident = 0;
   };
   ts.forEach((t, i) => {
-    if (isNounLike(t.low, idx)) {
-      if (runStart < 0) runStart = i;
+    const info = stackInfo(t);
+    if (info.ok) {
+      if (runStart < 0) { runStart = i; runConfident = 0; }
+      if (info.confident) runConfident += 1;
     } else {
       flushRun(i);
     }
@@ -605,7 +748,7 @@ export function analyzeSentence(sentence, word, words = []) {
   }
 
   // 17. 缺少谓语动词
-  const hasPredicate = tokens.some(t => BE_VERBS.has(t) || MODALS.has(t) || isVerbForm(t, idx) || /ed$/.test(t) || /ing$/.test(t));
+  const hasPredicate = tokens.some(t => BE_VERBS.has(t) || MODALS.has(t) || isVerbForm(t, idx) || /ed$/.test(t) || /ing$/.test(t) || CONTRACTION_VERBS.test(t));
   if (!hasPredicate && !missingBeFound) add('error', 'structure', '句子缺少谓语动词', '完整的英语句子需要有谓语动词，如 is / are / like / study 等。', 18);
 
   issues.sort((a, b) => b.weight - a.weight);

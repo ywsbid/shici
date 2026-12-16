@@ -366,6 +366,14 @@ try {
     await page.click('#pronEntry');
     await page.waitForSelector('.pron-card');
     assert.match(await title(), /第 1\/\d+ 题/);
+    // 注入标准发音参考音频（测试用合成信号，走音素对比分支）
+    await page.evaluate(() => {
+      window.__pronRefFetcher = async () => {
+        const sr = 16000, n = 8000, a = new Float32Array(n);
+        for (let i = 0; i < n; i++) a[i] = 0.2 * Math.sin(2 * Math.PI * 220 * i / sr) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 3 * i / sr));
+        return { samples: a, sampleRate: sr };
+      };
+    });
     // 开始录音（E2E 用假麦克风）
     await page.click('#pronMic');
     await page.waitForSelector('.pron-live');
@@ -378,8 +386,10 @@ try {
     assert.ok(await page.locator('.pron-metric').count() >= 4, '显示分析指标');
     const fbText = await page.locator('.pron-feedback').innerText();
     assert.ok(fbText.includes('时长') && fbText.includes('音量') && fbText.includes('音节') && fbText.includes('重音'), '指标含时长/音量/音节/重音');
+    assert.ok(fbText.includes('音标相似度'), '显示与标准发音的音标相似度指标');
     assert.ok(await page.locator('#pronRetry').count() === 1, '可再录一次');
     assert.ok(await page.locator('#pronPlayMine').count() === 1, '我的录音可回放');
+    await page.evaluate(() => { window.__pronRefFetcher = null; });
     await page.click('#pronHint');
     await page.waitForSelector('.pron-hint');
     assert.ok((await page.locator('.pron-hint').innerText()).includes('发音提示'));
@@ -444,7 +454,10 @@ try {
     await page.waitForTimeout(150);
     await page.locator('.chem-q-row').nth(1).click();
     await page.waitForSelector('#chemReveal');
+    assert.equal(await page.locator('#chemCardInput').count(), 1, '简答题可先写答案');
+    await page.fill('#chemCardInput', '我的作答');
     await page.click('#chemReveal');
+    assert.ok((await page.locator('.chem-my-answer').innerText()).includes('我的作答'), '展开后保留我的答案');
     await page.waitForSelector('.chem-answer');
     await page.click('#chemGotIt');
     await waitTitle('化学练习结果');
