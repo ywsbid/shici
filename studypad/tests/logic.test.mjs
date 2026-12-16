@@ -334,6 +334,45 @@ test('化学反应器：化学式解析、方程式配平与知识库检索', as
   assert.ok(kb.points.length > 0, 'H2O 应匹配到知识点');
   const kb2 = cr.searchKnowledge(chemUnits, ['CO2']);
   assert.ok(kb2.questions.length > 0, 'CO2 应匹配到题目');
+  const sr = cr.suggestReactions('H2 + O2');
+  assert.ok(sr.ok && sr.candidates.some(c => c.balanced === '2H2 + O2 = 2H2O'), '反应物补全');
+  const sr1 = cr.suggestReactions('H2 + O2 =');
+  assert.ok(sr1.ok && sr1.mode === 'reactants' && sr1.candidates.length === 1);
+  const sr2 = cr.suggestReactions('H2O2');
+  assert.ok(sr2.ok && sr2.candidates.some(c => c.balanced === '2H2O2 = 2H2O + O2'));
+  assert.equal(cr.suggestReactions('Xx').ok, false);
+});
+
+test('发音音频分析：音节估计、节奏/音量/音高评分', async () => {
+  const pa = await import('../js/pron-audio.js');
+  assert.equal(pa.estimateSyllables('apple', '/ˈæpl/'), 2);
+  assert.equal(pa.estimateSyllables('make', '/meɪk/'), 1);
+  assert.equal(pa.estimateSyllables('teacher', '/ˈtiːtʃər/'), 2);
+  const sr = 16000;
+  const tone = (dur, f0, sweep, amp) => {
+    const n = Math.floor(sr * dur), a = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = i / sr; a[i] = amp * Math.sin(2 * Math.PI * (f0 + sweep * t) * t); }
+    return a;
+  };
+  const concat = (...arrs) => {
+    const n = arrs.reduce((a, b) => a + b.length, 0), out = new Float32Array(n);
+    let o = 0; for (const a of arrs) { out.set(a, o); o += a.length; } return out;
+  };
+  const silence = dur => new Float32Array(Math.floor(sr * dur));
+  const good = pa.analyzeSpeech(concat(tone(0.22, 180, 120, 0.25), silence(0.09), tone(0.22, 240, -100, 0.25)), sr, { word: 'apple', ph: '/ˈæpl/' });
+  assert.equal(good.metrics.syllables, 2);
+  assert.equal(good.metrics.expectedSyllables, 2);
+  assert.ok(good.score >= 85, `good score ${good.score}`);
+  assert.ok(good.metrics.volumeDb > -30 && good.metrics.volumeDb < 0);
+  assert.ok(good.metrics.pitchMean > 80 && good.metrics.pitchMean < 500);
+  assert.ok(good.tips.length >= 2);
+  const one = pa.analyzeSpeech(tone(0.5, 200, 20, 0.25), sr, { word: 'apple', ph: '/ˈæpl/' });
+  assert.equal(one.metrics.syllables, 1);
+  assert.ok(one.tips.some(t => /音节/.test(t)));
+  const quiet = pa.analyzeSpeech(tone(0.4, 200, 0, 0.008), sr, { word: 'apple', ph: '/ˈæpl/' });
+  assert.ok(quiet.score < good.score);
+  assert.equal(pa.analyzeSpeech(silence(0.5), sr, { word: 'apple', ph: '/ˈæpl/' }).score, 0);
+  assert.equal(pa.analyzeSpeech(new Float32Array(0), sr, { word: 'apple' }).score, 0);
 });
 
 test('模块引用与静态文件完整', () => {

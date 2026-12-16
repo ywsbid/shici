@@ -49,7 +49,7 @@ await ensureServer();
 const browser = await chromium.launch({
   executablePath: CHROME,
   headless: true,
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--hide-scrollbars'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--hide-scrollbars', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 const context = await browser.newContext({ viewport: { width: 420, height: 900 }, deviceScaleFactor: 2 });
 const page = await context.newPage();
@@ -355,7 +355,7 @@ try {
     assert.ok(await page.locator('.term-row').count() > 10, '知识点条目');
   });
 
-  await step('发音跟读：评分、重试、提示、结果与记录', async () => {
+  await step('发音跟读：录音分析与指标展示', async () => {
     await gotoHome();
     await page.evaluate(() => localStorage.clear());
     await page.reload();
@@ -366,20 +366,22 @@ try {
     await page.click('#pronEntry');
     await page.waitForSelector('.pron-card');
     assert.match(await title(), /第 1\/\d+ 题/);
-    // 第一次故意识别错
-    await page.evaluate(() => { window.__pronMock = () => ({ texts: ['zzzz'] }); });
+    // 开始录音（E2E 用假麦克风）
     await page.click('#pronMic');
-    await page.waitForSelector('.pron-feedback.bad');
-    // 再读一次并读对
-    await page.evaluate(() => { window.__pronMock = () => ({ texts: [document.querySelector('.pron-word').textContent] }); });
-    await page.click('#pronRetry');
-    await page.waitForSelector('.pron-feedback.ok');
-    assert.equal((await page.locator('.pron-score').innerText()).trim(), '100');
-    // 发音提示
+    await page.waitForSelector('.pron-live');
+    await page.waitForTimeout(700);
+    assert.ok(await page.locator('#pronDoneTalk').count() === 1, '录音中显示说完了');
+    await page.click('#pronDoneTalk');
+    await page.waitForSelector('.pron-wave', { timeout: 12000 });
+    const score = Number((await page.locator('.pron-score').innerText()).trim());
+    assert.ok(Number.isFinite(score) && score >= 0 && score <= 100, '分析分数');
+    assert.ok(await page.locator('.pron-metric').count() >= 4, '显示分析指标');
+    const fbText = await page.locator('.pron-feedback').innerText();
+    assert.ok(fbText.includes('时长') && fbText.includes('音量') && fbText.includes('音节'), '指标含时长/音量/音节');
+    assert.ok(await page.locator('#pronRetry').count() === 1, '可再录一次');
     await page.click('#pronHint');
     await page.waitForSelector('.pron-hint');
     assert.ok((await page.locator('.pron-hint').innerText()).includes('发音提示'));
-    // 下一个词后全部跳过直到结果页
     await page.click('#pronNext');
     for (let i = 0; i < 12; i++) {
       if (await page.locator('#pronAgain').count()) break;
@@ -387,11 +389,8 @@ try {
       else await page.waitForTimeout(80);
     }
     await waitTitle('发音跟读结果');
-    assert.ok(await page.locator('#pronAgain').count(), '结果页再练一组按钮');
     const pronStore = await page.evaluate(() => JSON.parse(localStorage.getItem('studypad.pron.v1') || '{}'));
-    const first = Object.values(pronStore)[0];
-    assert.ok(first && first.best === 100 && first.tries >= 2, '跟读记录已保存');
-    await page.evaluate(() => { window.__pronMock = null; });
+    assert.ok(Object.keys(pronStore).length >= 1, '跟读记录已保存');
   });
 
   await step('化学科目与化学反应器', async () => {
@@ -402,7 +401,22 @@ try {
     assert.equal(await page.locator('.subj-card[data-subject="chem"]').count(), 1, '首页有化学科目');
     await page.locator('.subj-card[data-subject="chem"]').click();
     await waitTitle('化学');
-    assert.ok(await page.locator('.chem-point').count() >= 8, '化学知识点');
+    assert.ok(await page.locator('.chem-q-row').count() >= 4, '练习列表默认显示');
+    assert.ok(await page.locator('.chem-unit-chip').count() === 7, '7 个单元快捷切换');
+    await page.click('#chemTabs [data-tab="points"]');
+    await page.waitForSelector('#chemPointsList .chem-point');
+    assert.ok(await page.locator('#chemPointsList .chem-point').count() >= 8, '化学知识点');
+    const firstPoint = page.locator('#chemPointsList .chem-point').first();
+    await firstPoint.locator('summary').click();
+    assert.ok(await firstPoint.evaluate(el => el.open), '知识点可展开');
+    await page.fill('#chemPointSearch', '质量守恒');
+    await page.waitForTimeout(220);
+    assert.ok(await page.locator('#chemPointsList .chem-point').count() < 8, '知识点搜索过滤');
+    assert.ok((await page.locator('#chemPointsList').innerText()).includes('质量守恒'), '搜索结果含关键词');
+    assert.ok((await page.locator('#chemPointCount').innerText()).includes('全部单元'), '跨单元搜索提示');
+    await page.fill('#chemPointSearch', '');
+    await page.waitForTimeout(220);
+    await page.click('#chemTabs [data-tab="practice"]');
     await page.click('#chemStartUnit');
     await page.waitForSelector('.quiz-opt');
     await page.locator('.quiz-opt').first().click();
@@ -411,10 +425,9 @@ try {
     assert.ok(Object.keys(prog).some(k => k.startsWith('c1-')), '化学进度已记录');
     await page.click('.icon-btn.back');
     await waitTitle('化学');
-    await page.click('#chemUnitPick');
-    await page.waitForSelector('.pick-inline');
-    await page.locator('.pick-inline .pick-option').filter({ hasText: '第 2 单元' }).click();
-    await page.waitForTimeout(200);
+    await page.click('.chem-unit-chip[data-unit="2"]');
+    await page.waitForTimeout(250);
+    assert.ok((await page.locator('.chem-unit-title').innerText()).includes('第 2 单元'), '单元切换');
     await page.locator('.chem-q-row').nth(1).click();
     await page.waitForSelector('#chemReveal');
     await page.click('#chemReveal');

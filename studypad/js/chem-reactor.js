@@ -280,3 +280,121 @@ export function searchKnowledge(units, terms) {
   }
   return { points, questions };
 }
+
+// ---------- 常见反应库与自动补全 ----------
+export const REACTION_LIBRARY = [
+  '2Mg + O2 —点燃→ 2MgO',
+  '4P + 5O2 —点燃→ 2P2O5',
+  'S + O2 —点燃→ SO2',
+  'C + O2 —点燃→ CO2',
+  '2C + O2 —点燃→ 2CO',
+  '3Fe + 2O2 —点燃→ Fe3O4',
+  '2H2 + O2 —点燃→ 2H2O',
+  '2H2O2 —MnO2→ 2H2O + O2↑',
+  '2KMnO4 —Δ→ K2MnO4 + MnO2 + O2↑',
+  '2KClO3 —MnO2,Δ→ 2KCl + 3O2↑',
+  '2H2O —通电→ 2H2↑ + O2↑',
+  '2HgO —Δ→ 2Hg + O2↑',
+  'CaCO3 + 2HCl = CaCl2 + H2O + CO2↑',
+  'CO2 + Ca(OH)2 = CaCO3↓ + H2O',
+  'CO2 + H2O = H2CO3',
+  'CO2 + C —高温→ 2CO',
+  '2CO + O2 —点燃→ 2CO2',
+  'CO + CuO —Δ→ Cu + CO2',
+  'CH4 + 2O2 —点燃→ CO2 + 2H2O',
+  'C2H5OH + 3O2 —点燃→ 2CO2 + 3H2O',
+  'C + 2CuO —高温→ 2Cu + CO2↑',
+  'H2 + CuO —Δ→ Cu + H2O',
+  'Fe + CuSO4 = FeSO4 + Cu',
+  'C + CO2 —高温→ 2CO',
+  'CaO + H2O = Ca(OH)2',
+  'CaCO3 —高温→ CaO + CO2↑',
+  'NaOH + HCl = NaCl + H2O',
+  'Na2CO3 + 2HCl = 2NaCl + H2O + CO2↑',
+  'Fe + 2HCl = FeCl2 + H2↑',
+  'Zn + H2SO4 = ZnSO4 + H2↑',
+  'Mg + 2HCl = MgCl2 + H2↑',
+  'CuO + 2HCl = CuCl2 + H2O',
+  'Fe2O3 + 6HCl = 2FeCl3 + 3H2O',
+  'Na2CO3 + Ca(OH)2 = CaCO3↓ + 2NaOH',
+];
+
+let _libCache = null;
+function libraryEntries() {
+  if (_libCache) return _libCache;
+  const out = [];
+  for (const raw of REACTION_LIBRARY) {
+    const r = balanceEquation(raw);
+    if (!r.ok) continue;
+    const reactants = r.terms.filter(t => t.side === 'left').map(t => t.formula);
+    const products = r.terms.filter(t => t.side === 'right').map(t => t.formula);
+    out.push({
+      raw, balanced: r.balanced, condition: r.condition, type: r.type,
+      reactants, products,
+      rKey: [...reactants].sort().join('+'),
+      allKey: [...new Set([...reactants, ...products])].sort().join('+'),
+    });
+  }
+  _libCache = out;
+  return out;
+}
+
+// 给一段“反应物/化学式”自动补全常见反应结果
+// 返回 { ok, mode: 'complete'|'reactants'|'formula', candidates: [{ balanced, condition, type }], error? }
+export function suggestReactions(input) {
+  const s = String(input || '').trim().replace(/[↑↓]/g, '');
+  if (!s) return { ok: false, error: '先输入化学式或反应物' };
+  try {
+    const hasArrow = /[=＝→]|->|—[^—]*→/.test(s);
+    if (hasArrow) {
+      const cm = s.match(/(?:—|-{1,2})([^—\-=+→>]+?)(?:→|->)/);
+      let left, right, condition = '';
+      if (cm) {
+        const parts = s.split(cm[0]);
+        if (parts.length !== 2) throw new Error('方程式只能有一个连接符（= 或 →）');
+        left = parts[0].trim(); right = parts[1].trim(); condition = cm[1].trim();
+      } else {
+        const m = s.match(/==|=|→|->|＝/);
+        const idx = s.indexOf(m[0]);
+        left = s.slice(0, idx).trim(); right = s.slice(idx + m[0].length).trim();
+      }
+      if (right) {
+        const r = balanceEquation(s);
+        if (!r.ok) return { ok: false, error: r.error };
+        return { ok: true, mode: 'complete', candidates: [{ balanced: r.balanced, condition: r.condition || condition, type: r.type }] };
+      }
+      // 只有反应物，右边为空：按反应物集合匹配
+      const reactants = parseSide(left).map(t => t.formula);
+      const key = [...new Set(reactants)].sort().join('+');
+      const set = new Set(reactants);
+      const cands = libraryEntries()
+        .filter(e => e.rKey === key || (e.reactants.length === set.size && e.reactants.every(f => set.has(f))))
+        .slice(0, 6)
+        .map(e => ({ balanced: e.balanced, condition: e.condition, type: e.type }));
+      if (!cands.length) return { ok: false, error: `反应库里没有找到「${left}」对应的反应，请把生成物写完整` };
+      return { ok: true, mode: 'reactants', candidates: cands };
+    }
+    // 没写连接符：可能是单个化学式或若干个反应物
+    const side = parseSide(s);
+    const formulas = [...new Set(side.map(t => t.formula))];
+    const set = new Set(formulas);
+    if (formulas.length === 1) {
+      const f = formulas[0];
+      const cands = libraryEntries()
+        .filter(e => e.reactants.includes(f) || e.products.includes(f))
+        .sort((a, b) => Number(b.reactants.includes(f)) - Number(a.reactants.includes(f)))
+        .slice(0, 6)
+        .map(e => ({ balanced: e.balanced, condition: e.condition, type: e.type }));
+      if (!cands.length) return { ok: false, error: `反应库里没有找到含 ${f} 的反应，可以写成完整方程式（反应物 = 生成物）` };
+      return { ok: true, mode: 'formula', candidates: cands };
+    }
+    const cands = libraryEntries()
+      .filter(e => e.reactants.length === set.size && e.reactants.every(f => set.has(f)))
+      .slice(0, 6)
+      .map(e => ({ balanced: e.balanced, condition: e.condition, type: e.type }));
+    if (!cands.length) return { ok: false, error: '反应库里没有找到匹配的反应，请把生成物写完整或用 = 连接' };
+    return { ok: true, mode: 'reactants', candidates: cands };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || '解析失败' };
+  }
+}

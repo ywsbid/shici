@@ -5,7 +5,8 @@ import { chemUnits } from './data-chemistry.js';
 import { grammarTopics } from './data-grammar.js';
 import { generateMathQuestions, getGenerators } from './question-gen.js';
 import { mountTools } from './tools.js';
-import { scorePron, diffLetters, syllableHint, pronTips, scoreLevelLabel } from './pron-check.js';
+import { syllableHint, pronTips, scoreLevelLabel } from './pron-check.js';
+import { analyzeSpeech } from './pron-audio.js';
 import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, markGrammarDone, clearWrongDone, resetRecords, loadPronRecords, savePronAttempt, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft } from './store.js';
 
 // 科目注册表：每个科目有自己的单元与条目；条目统一字段 en(正面) / cn(背面)
@@ -109,8 +110,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '2.1';
-const APP_VERSION_CODE = 13;
+const APP_VERSION_NAME = '2.15';
+const APP_VERSION_CODE = 14;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -118,6 +119,15 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v2.15', date: '2026-12-16', title: '化学页重做、发音音频分析与细节修复', items: [
+      '化学科目页重做：单元快捷切换、练习/知识点分栏、知识点折叠卡片与全单元搜索、错题入口，修正题干与标点',
+      '发音跟读重做：录音后本地分析音量、时长、音节节奏、音高起伏、停顿，实时波形与自动停止，不再依赖语音识别',
+      '化学反应器新增元素快捷键、系数/下标分开预览、34 个常见反应的「自动生成结果」',
+      '草稿纸修复落笔坐标偏移，新增双指缩放平移（不画线）、缩放条与双击/滚轮缩放',
+      '修复英语造句对 every day 的误判、数学数字 12 被误显示成上标、化学方程式质量块排版错位',
+    ],
+  },
   {
     version: 'v2.1', date: '2026-12-16', title: '化学科目与化学反应器', items: [
       '新增化学科目：9 上 7 个单元 87 条知识点 + 25 道题（12 道选择自动判分，13 道实验/探究/计算为答案要点卡片）',
@@ -1287,8 +1297,8 @@ function startMathToday() {
 // 题库里的平方/立方写成 x2/x3，显示时转成 x²/x³
 function prettyMath(str) {
   return String(str)
-    .replace(/([a-zA-Z0-9²³）)])2(?![0-9a-zA-Z])/g, '$1²')
-    .replace(/([a-zA-Z0-9²³）)])3(?![0-9a-zA-Z])/g, '$1³');
+    .replace(/([a-zA-Z²³）)])2(?![0-9a-zA-Z])/g, '$1²')
+    .replace(/([a-zA-Z²³）)])3(?![0-9a-zA-Z])/g, '$1³');
 }
 
 
@@ -1700,7 +1710,7 @@ function renderGrammarQuiz() {
           if (answered && L === q.answer) cls = 'right';
           else if (answered && gs.chosen === L) cls = 'wrong';
           return `<button class="quiz-opt ${cls}" data-opt="${L}" ${answered ? 'disabled' : ''}>
-            <span class="opt-letter">${L}</span><span class="opt-text">${esc(o)}</span>
+            <span class="opt-letter">${L}</span><span class="opt-text">${esc(chemFmt(o))}</span>
           </button>`;
         }).join('')}
       </div>
@@ -2476,20 +2486,13 @@ function renderListenResult() {
   show(view);
 }
 
-// ---------- 发音跟读 ----------
+// ---------- 发音跟读（本地音频分析，不依赖语音识别） ----------
 let pronState = null;
-let pronSession = 0;
 
 function getPronSupport() {
-  if (typeof window.__pronMock === 'function') return 'mock';
-  if (window.AndroidTTS && typeof window.AndroidTTS.pronListen === 'function') {
-    try {
-      if (typeof window.AndroidTTS.pronAvailable === 'function' && !window.AndroidTTS.pronAvailable()) return '';
-    } catch {}
-    return 'native';
-  }
-  if (window.SpeechRecognition || window.webkitSpeechRecognition) return 'web';
-  return '';
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return '';
+  if (!(window.AudioContext || window.webkitAudioContext)) return '';
+  return 'rec';
 }
 
 function startPronTrain(words, label, backTo) {
@@ -2503,131 +2506,141 @@ function startPronTrain(words, label, backTo) {
   renderPron();
 }
 
-function clearPronTimers(st) {
-  if (!st) return;
-  if (st.__autoStop) { clearTimeout(st.__autoStop); st.__autoStop = null; }
-  if (st.__forceTimer) { clearTimeout(st.__forceTimer); st.__forceTimer = null; }
+function stopRecTracks(rec) {
+  if (!rec) return;
+  try { rec.proc && rec.proc.disconnect(); } catch {}
+  try { rec.source && rec.source.disconnect(); } catch {}
+  try { rec.mute && rec.mute.disconnect(); } catch {}
+  try { rec.stream && rec.stream.getTracks().forEach(t => t.stop()); } catch {}
+  try { if (rec.ctx && rec.ctx.state !== 'closed') rec.ctx.close(); } catch {}
 }
 
-function startPronListen() {
+function abortPronRec(st) {
+  if (!st || !st.__rec) return;
+  const rec = st.__rec;
+  st.__rec = null;
+  stopRecTracks(rec);
+}
+
+function drawLiveWave(rec) {
+  const cv = document.querySelector('#pronLive');
+  if (!cv) return;
+  const c2 = cv.getContext('2d');
+  const w = cv.width, h = cv.height;
+  c2.clearRect(0, 0, w, h);
+  const levels = rec.levels || [];
+  const n = Math.max(1, levels.length);
+  const max = Math.max(0.03, ...levels);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1E6B52';
+  c2.fillStyle = accent;
+  const bw = w / Math.max(32, n);
+  for (let i = 0; i < levels.length; i++) {
+    const v = Math.min(1, levels[i] / max);
+    const bh = Math.max(3, v * (h - 14));
+    c2.globalAlpha = 0.35 + 0.65 * (i / Math.max(1, levels.length - 1));
+    c2.fillRect(i * bw + 1, (h - bh) / 2, Math.max(1, bw - 2), bh);
+  }
+  c2.globalAlpha = 1;
+}
+
+function startPronRecording() {
   const st = pronState;
   if (!st || st.listening) return;
-  const w = st.list[st.index];
-  const token = ++pronSession;
-  clearPronTimers(st);
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !Ctx) {
+    st.phase = 'error'; st.errCode = 'unsupported'; renderPron(); return;
+  }
   st.listening = true;
   st.phase = 'listening';
   st.res = null;
   st.errCode = '';
   renderPron();
-  const done = texts => {
-    if (pronState !== st || token !== pronSession) return;
-    clearPronTimers(st);
-    finishPronListen(texts);
-  };
-  const fail = code => {
-    if (pronState !== st || token !== pronSession) return;
-    clearPronTimers(st);
-    pronSession += 1; // 让之后迟到的识别回调失效
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(stream => {
+    if (pronState !== st || !st.listening) { stream.getTracks().forEach(t => t.stop()); return; }
+    try {
+      const ctx = new Ctx();
+      const source = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(2048, 1, 1);
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      const rec = {
+        stream, ctx, source, proc, mute, chunks: [], total: 0, sampleRate: ctx.sampleRate,
+        levels: new Array(40).fill(0), startAt: performance.now(), spoke: false, silenceMs: 0, maxMs: 8000, live: true,
+      };
+      st.__rec = rec;
+      proc.onaudioprocess = ev => {
+        if (pronState !== st || st.__rec !== rec) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const copy = new Float32Array(input.length);
+        copy.set(input);
+        rec.chunks.push(copy);
+        rec.total += copy.length;
+        let sum = 0;
+        for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i];
+        const rms = Math.sqrt(sum / copy.length);
+        rec.levels.push(rms);
+        if (rec.levels.length > 48) rec.levels.shift();
+        const chunkMs = (copy.length / rec.sampleRate) * 1000;
+        if (rms > 0.015) { rec.spoke = true; rec.silenceMs = 0; }
+        else if (rec.spoke) rec.silenceMs += chunkMs;
+        const elapsed = performance.now() - rec.startAt;
+        const tm = document.querySelector('#pronTimer');
+        if (tm) tm.textContent = `${(rec.total / rec.sampleRate).toFixed(1)}s`;
+        drawLiveWave(rec);
+        if ((rec.spoke && rec.silenceMs > 1200) || elapsed > rec.maxMs) stopPronRecording();
+      };
+      source.connect(proc);
+      proc.connect(mute);
+      mute.connect(ctx.destination);
+      if (ctx.state === 'suspended') { try { ctx.resume(); } catch {} }
+      app.cleanups.push(() => abortPronRec(st));
+    } catch (e) {
+      stopRecTracks(stream);
+      st.listening = false; st.phase = 'error'; st.errCode = 'audio'; renderPron();
+    }
+  }).catch(err => {
+    if (pronState !== st) return;
     st.listening = false;
     st.phase = 'error';
-    st.errCode = code || '';
-    st.__rec = null;
+    const name = (err && err.name) || '';
+    st.errCode = (name === 'NotAllowedError' || name === 'SecurityError') ? 'permission'
+      : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'nomic'
+      : 'audio';
     renderPron();
-  };
-  st.__fail = fail;
-  if (typeof window.__pronMock === 'function') {
-    setTimeout(() => {
-      const r = window.__pronMock(w.en);
-      if (r && r.error) fail(r.error); else done(r && r.texts ? r.texts : []);
-    }, 40);
-    return;
-  }
-  // 兜底：最多听 9 秒自动请求结束，再等 2 秒仍无结果就按超时处理，避免一直卡在“正在听”
-  st.__autoStop = setTimeout(() => {
-    if (pronState !== st || token !== pronSession || !st.listening) return;
-    stopPronListen();
-  }, 9000);
-
-  if (window.AndroidTTS && typeof window.AndroidTTS.pronListen === 'function') {
-    window.__pronResult = json => {
-      let data = null;
-      try { data = typeof json === 'string' ? JSON.parse(json) : json; } catch {}
-      if (!data) return fail('bad');
-      if (data.error) fail(data.error); else done(data.texts || []);
-    };
-    window.__pronError = code => fail(code);
-    if (typeof window.AndroidTTS.pronAvailable === 'function' && !window.AndroidTTS.pronAvailable()) { fail('unavailable'); return; }
-    try { window.AndroidTTS.pronListen(); } catch { fail('native'); }
-    return;
-  }
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SR) {
-    try {
-      const rec = new SR();
-      rec.lang = 'en-US';
-      rec.interimResults = false;
-      rec.maxAlternatives = 3;
-      rec.continuous = false;
-      rec.onresult = e => {
-        const texts = [];
-        const r = e.results && e.results[0];
-        if (r) for (let i = 0; i < r.length; i++) texts.push(r[i].transcript);
-        done(texts);
-      };
-      rec.onerror = e => fail(e.error || 'error');
-      rec.onend = () => { if (st.listening && pronState === st && token === pronSession) fail('no-result'); };
-      st.__rec = rec;
-      rec.start();
-    } catch { fail('web'); }
-    return;
-  }
-  fail('unsupported');
+  });
 }
 
-// 手动“我说完了”/自动超时：请求识别结束，若 2 秒内仍无结果则提示失败，不再干等
-function stopPronListen() {
+function stopPronRecording() {
   const st = pronState;
-  if (!st || !st.listening) return;
-  const token = pronSession;
-  if (st.__rec) { try { st.__rec.stop(); } catch {} }
-  if (window.AndroidTTS && typeof window.AndroidTTS.pronStop === 'function') { try { window.AndroidTTS.pronStop(); } catch {} }
-  if (st.__autoStop) { clearTimeout(st.__autoStop); st.__autoStop = null; }
-  if (!st.__forceTimer) {
-    st.__forceTimer = setTimeout(() => {
-      if (pronState !== st || token !== pronSession) return;
-      if (st.listening) {
-        st.__forceTimer = null;
-        if (st.__fail) st.__fail('timeout');
-      }
-    }, 2000);
-  }
-}
-
-function finishPronListen(texts) {
-  const st = pronState;
-  if (!st) return;
-  clearPronTimers(st);
-  const w = st.list[st.index];
-  st.listening = false;
+  const rec = st && st.__rec;
+  if (!st || !rec) return;
   st.__rec = null;
-  const r = scorePron(w.en, texts);
-  const rec = savePronAttempt(w.id, r.score);
-  st.res = { ...r, rec };
-  st.phase = 'done';
-  const entry = { id: w.id, en: w.en, cn: w.cn, ph: w.ph, score: r.score, heard: r.heard, level: r.level };
-  const idx = st.results.findIndex(x => x.id === w.id);
-  if (idx >= 0) st.results[idx] = entry; else st.results.push(entry);
+  st.listening = false;
+  stopRecTracks(rec);
+  const samples = new Float32Array(rec.total);
+  let off = 0;
+  for (const c of rec.chunks) { samples.set(c, off); off += c.length; }
+  if (!samples.length) { st.phase = 'error'; st.errCode = 'empty'; renderPron(); return; }
+  st.phase = 'analyzing';
   renderPron();
+  setTimeout(() => {
+    if (pronState !== st) return;
+    const w = st.list[st.index];
+    const r = analyzeSpeech(samples, rec.sampleRate, { word: w.en, ph: w.ph });
+    const saved = savePronAttempt(w.id, r.score);
+    st.res = { ...r, rec: saved };
+    st.phase = 'done';
+    const entry = { id: w.id, en: w.en, cn: w.cn, ph: w.ph, score: r.score, level: r.level, heard: '' };
+    const idx = st.results.findIndex(x => x.id === w.id);
+    if (idx >= 0) st.results[idx] = entry; else st.results.push(entry);
+    renderPron();
+  }, 40);
 }
 
-function cancelPronListen() {
+function cancelPronRecording() {
   const st = pronState;
-  pronSession += 1;
   if (!st) return;
-  clearPronTimers(st);
-  if (st.__rec) { try { st.__rec.abort(); } catch {} st.__rec = null; }
-  if (window.AndroidTTS && typeof window.AndroidTTS.pronCancel === 'function') { try { window.AndroidTTS.pronCancel(); } catch {} }
+  abortPronRec(st);
   st.listening = false;
   st.phase = st.res ? 'done' : 'idle';
   renderPron();
@@ -2636,6 +2649,7 @@ function cancelPronListen() {
 function nextPron() {
   const st = pronState;
   if (!st) return;
+  abortPronRec(st);
   st.index += 1;
   st.phase = 'idle';
   st.res = null;
@@ -2646,11 +2660,40 @@ function nextPron() {
 function skipPron() {
   const st = pronState;
   if (!st) return;
+  abortPronRec(st);
   const w = st.list[st.index];
   const entry = { id: w.id, en: w.en, cn: w.cn, ph: w.ph, score: null, heard: '', level: 'skip' };
   const idx = st.results.findIndex(x => x.id === w.id);
   if (idx >= 0) st.results[idx] = entry; else st.results.push(entry);
   nextPron();
+}
+
+function drawPronResultWave(res) {
+  const cv = document.querySelector('#pronWave');
+  if (!cv) return;
+  const c2 = cv.getContext('2d');
+  const w = cv.width, h = cv.height;
+  c2.clearRect(0, 0, w, h);
+  const total = (res.metrics && res.metrics.duration) || 1;
+  // 发声段底色
+  c2.fillStyle = 'rgba(30, 107, 82, .15)';
+  for (const s of res.segments || []) {
+    const x = (s.start / total) * w;
+    const sw = Math.max(2, ((s.end - s.start) / total) * w);
+    c2.fillRect(x, 0, sw, h);
+  }
+  const env = res.envelope || [];
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1E6B52';
+  c2.fillStyle = accent;
+  const n = env.length || 1;
+  const bw = w / n;
+  for (let i = 0; i < n; i++) {
+    const bh = Math.max(2, env[i] * (h - 14));
+    c2.fillRect(i * bw + 1, (h - bh) / 2, Math.max(1, bw - 2), bh);
+  }
+  c2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink-3').trim() || '#888';
+  c2.font = '10px sans-serif';
+  c2.fillText('绿底 = 检测到的发声段', 6, h - 4);
 }
 
 function renderPron() {
@@ -2661,46 +2704,60 @@ function renderPron() {
   const w = st.list[st.index];
   const support = getPronSupport();
   const bestRec = loadPronRecords()[w.id];
-  setTop('发音跟读', `${st.label} · 第 ${st.index + 1}/${st.list.length} 题`, () => { pronSession++; pronState = null; st.backTo(); });
+  setTop('发音跟读', `${st.label} · 第 ${st.index + 1}/${st.list.length} 题`, () => {
+    abortPronRec(st);
+    pronState = null;
+    st.backTo();
+  });
   app.pageRemember = false;
   const listening = st.phase === 'listening';
+  const analyzing = st.phase === 'analyzing';
   const res = st.res;
   let feedback = '';
   if (listening) {
     feedback = `<div class="pron-feedback listening">
-      <div class="pron-listening"><span class="pron-dot"></span>正在听…请读出单词</div>
+      <div class="pron-listening"><span class="pron-dot"></span>正在录音…请读出单词 <span id="pronTimer" class="pron-timer">0.0s</span></div>
+      <canvas class="pron-live" id="pronLive" width="520" height="96"></canvas>
       <div class="pron-listen-actions">
-        <button class="btn ghost" id="pronDoneTalk">我说完了</button>
-        <button class="btn quiet" id="pronCancel">取消</button>
+        <button class="btn primary" id="pronDoneTalk">说完了</button>
+        <button class="btn ghost" id="pronCancel">取消</button>
       </div>
-      <div class="tiny" style="margin-top:6px;text-align:center">最多听 9 秒，没识别到会自动结束</div>
+      <div class="tiny" style="margin-top:6px;text-align:center">不说话约 1 秒会自动结束，最长录 8 秒</div>
     </div>`;
+  } else if (analyzing) {
+    feedback = `<div class="pron-feedback listening"><div class="pron-listening"><span class="pron-dot"></span>正在分析你的发音…</div></div>`;
   } else if (st.phase === 'done' && res) {
-    const dl = diffLetters(w.en, res.heard || '');
-    const tips = pronTips(w.en).slice(0, 1);
+    const m = res.metrics || {};
+    const metrics = [
+      { label: '时长', val: `${m.speakingDuration ?? 0}s / ${m.duration ?? 0}s` },
+      { label: '音量', val: `${m.volumeDb ?? -90} dB` },
+      { label: '音节', val: `${m.syllables ?? 0} / 目标 ${m.expectedSyllables ?? '-'}` },
+      { label: '音高', val: m.pitchMean ? `${m.pitchMean} Hz · 起伏 ${m.pitchVariation} 半音` : '未测出' },
+      { label: '停顿', val: `${m.pauses ?? 0} 次` },
+    ];
     feedback = `
       <div class="pron-feedback ${res.level === 'great' ? 'ok' : res.level === 'good' ? 'mid' : 'bad'}">
         <div class="pron-score-row">
           <span class="pron-score">${res.score}</span><span class="pron-score-unit">分</span>
-          <span class="pron-level">${esc(scoreLevelLabel(res.level))}</span>
+          <span class="pron-level">${esc(scoreLevelLabel(res.level === 'great' || res.level === 'good' ? res.level : 'try'))}</span>
         </div>
-        <div class="pron-heard">听到：${esc(res.heard || '（没听清）')}</div>
-        ${dl.missing ? `<div class="pron-hint-line"><b>可能没读准</b> ${esc(dl.missing)}</div>` : ''}
-        ${tips.length ? `<div class="pron-hint-line"><b>小贴士</b> ${esc(tips[0])}</div>` : ''}
+        <canvas class="pron-wave" id="pronWave" width="520" height="120"></canvas>
+        <div class="pron-metric-grid">
+          ${metrics.map(x => `<div class="pron-metric"><span>${esc(x.label)}</span><b>${esc(x.val)}</b></div>`).join('')}
+        </div>
+        <ul class="pron-tips">${(res.tips || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
         <div class="pron-fb-actions">
-          ${support ? '<button class="btn ghost" id="pronRetry">再读一次</button>' : ''}
+          <button class="btn ghost" id="pronRetry">再录一次</button>
           <button class="btn primary" id="pronNext">${st.index + 1 >= st.list.length ? '看结果' : '下一个词'}</button>
         </div>
       </div>`;
   } else if (st.phase === 'error') {
     const code = String(st.errCode || '');
-    const msg = (code === 'permission' || code === 'speech-9') ? '没有麦克风权限：请允许录音后再试'
-      : (code === 'unavailable' || code === 'unsupported') ? '这台设备暂不支持语音识别，可以用「听示范 + 跟读自查」'
-      : code === 'timeout' ? '等了太久没有识别到结果，已自动结束（可能是手机语音识别服务不可用），可以再试一次或跳过'
-      : (code === 'speech-7' || code === 'no-result') ? '没听清你说的单词，靠近一点、读清楚再试一次'
-      : (code === 'speech-6' || code === 'speech-8') ? '没有听到声音，请稍等一秒再试一次'
-      : code === 'speech-2' || code === 'speech-1' ? '语音识别需要网络，请检查网络后再试'
-      : '识别失败了，再试一次';
+    const msg = code === 'permission' ? '没有麦克风权限：请在系统设置里允许录音后再试'
+      : code === 'nomic' ? '没有检测到麦克风设备'
+      : code === 'unsupported' ? '当前设备不支持录音分析，可以用「听示范 + 跟读自查」'
+      : code === 'empty' ? '没录到声音，靠近麦克风再读一次'
+      : '录音启动失败，可能被其他应用占用了麦克风，再试一次';
     feedback = `
       <div class="pron-feedback bad">
         <div class="pron-err">${esc(msg)}</div>
@@ -2724,8 +2781,8 @@ function renderPron() {
         ${w.ex ? `<div class="pron-hint-ex"><span>${esc(w.ex)}</span><span class="ex-cn">${esc(w.exCn || '')}</span></div>` : ''}
       </div>`;
   }
-  const supportNote = support ? '' : '<div class="pron-support-note">当前设备不支持语音打分：先点「标准发音」听示范，自己跟读几遍，再点「下一个词」继续。</div>';
-  const micLabel = listening ? '正在听…' : (support ? (st.phase === 'done' ? '再读一次' : '开始跟读') : '跟读完成（下一个词）');
+  const supportNote = support ? '' : '<div class="pron-support-note">当前设备不支持录音分析：先点「标准发音」听示范，自己跟读几遍，再点「下一个词」继续。</div>';
+  const micLabel = listening ? '正在录音…' : analyzing ? '正在分析…' : (st.phase === 'done' ? '再录一次' : '开始跟读（录音分析）');
   const view = el(`
     <section class="view pron-view">
       <div class="bar qd-bar"><i style="width:${Math.round((st.index / st.list.length) * 100)}%"></i></div>
@@ -2738,9 +2795,8 @@ function renderPron() {
       <div class="pron-btns">
         <button class="btn ghost" id="pronPlay">${ICON.sound}<span>标准发音</span></button>
         <button class="btn ghost" id="pronPlaySlow">慢速示范</button>
-        <button class="btn primary" id="pronMic" ${listening ? 'disabled' : ''}>${micLabel}</button>
+        ${st.phase === 'idle' ? `<button class="btn primary" id="pronMic">${micLabel}</button>` : ''}
       </div>
-      ${listening ? '' : ''}
       ${feedback}
       ${hint}
       <div class="pron-tools">
@@ -2752,18 +2808,18 @@ function renderPron() {
   `);
   view.querySelector('#pronPlay').addEventListener('click', () => speak(w.en));
   view.querySelector('#pronPlaySlow').addEventListener('click', () => speakSlow(w.en));
-  view.querySelector('#pronMic').addEventListener('click', () => {
-    if (listening) return;
+  view.querySelector('#pronMic')?.addEventListener('click', () => {
     if (!support) { skipPron(); return; }
-    startPronListen();
+    startPronRecording();
   });
-  view.querySelector('#pronCancel')?.addEventListener('click', cancelPronListen);
-  view.querySelector('#pronDoneTalk')?.addEventListener('click', stopPronListen);
-  view.querySelector('#pronRetry')?.addEventListener('click', () => { if (support) startPronListen(); });
+  view.querySelector('#pronDoneTalk')?.addEventListener('click', stopPronRecording);
+  view.querySelector('#pronCancel')?.addEventListener('click', cancelPronRecording);
+  view.querySelector('#pronRetry')?.addEventListener('click', () => { if (support) startPronRecording(); });
   view.querySelector('#pronNext')?.addEventListener('click', nextPron);
   view.querySelector('#pronSkip')?.addEventListener('click', skipPron);
   view.querySelector('#pronHint').addEventListener('click', () => { st.hintOpen = !st.hintOpen; renderPron(); });
   show(view);
+  if (st.phase === 'done' && st.res) requestAnimationFrame(() => drawPronResultWave(st.res));
 }
 
 function renderPronResult() {
@@ -2786,7 +2842,7 @@ function renderPronResult() {
           <div class="result-item">
             <div class="grow">
               <div><span class="en">${esc(r.en)}</span><span class="ph">${esc(r.ph || '')}</span></div>
-              <div class="cn">${esc(r.cn)}${r.heard && r.score !== null ? ` · 听到：${esc(r.heard)}` : ''}</div>
+              <div class="cn">${esc(r.cn)}</div>
             </div>
             ${r.score === null ? '<span class="pron-badge skip">跳过</span>' : `<span class="pron-badge ${r.level}">${r.score}</span>`}
             <button class="speak pron-say" data-en="${esc(r.en)}" aria-label="播放发音">${ICON.sound}</button>
@@ -2892,63 +2948,179 @@ function recordChemOutcome(q, isRight) {
   else { app.wrong.add(q.id); addWrong(q.id); }
 }
 
+let chemTab = 'practice';
+let chemPointQuery = '';
+let chemPointAllOpen = false;
+
+function chemFmt(raw) {
+  return String(raw == null ? '' : raw)
+    .replace(/([\u4e00-\u9fff）)])\s*,\s*(?=[\u4e00-\u9fff（(])/g, '$1，')
+    .replace(/([\u4e00-\u9fff）)])\s*;\s*/g, '$1；')
+    .replace(/([\u4e00-\u9fff）)])\s*:\s*/g, '$1：')
+    .replace(/\(\s*(?=[\u4e00-\u9fff])/g, '（')
+    .replace(/([\u4e00-\u9fff])\s*\)/g, '$1）');
+}
+
+function chemSplitPoint(text) {
+  const s = chemFmt(text);
+  const m = s.match(/^([^：；]{1,16})：(.+)$/);
+  if (m) return { title: m[1], body: m[2] };
+  const short = s.length > 22 ? s.slice(0, 22) + '…' : s;
+  return { title: short, body: s };
+}
+
+function chemSearchPoints(query) {
+  const q = String(query || '').trim().toLowerCase();
+  const out = [];
+  for (const u of chemUnits) {
+    u.points.forEach((t, i) => {
+      if (!q || String(t).toLowerCase().includes(q)) out.push({ unit: u.unit, unitTitle: u.title, idx: i, text: t });
+    });
+  }
+  return out;
+}
+
 function renderChemSubject() {
   resetCleanups();
   refreshStats();
   setTop('化学', '九年级上册 · 人教版（2024）', backToTab);
   const unit = chemUnits.find(u => u.unit === chemUnitFilter) || chemUnits[0];
   chemUnitFilter = unit.unit;
-  const p = chemProgress();
-  const unitRight = unit.questions.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
+  const allQs = chemUnits.flatMap(u => u.questions.map(q => ({ ...q, unit: u.unit, unitTitle: u.title })));
+  const unitQs = unit.questions.map(q => ({ ...q, unit: unit.unit, unitTitle: unit.title }));
+  const rightAll = allQs.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
+  const unitRight = unitQs.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
+  const wrongQs = allQs.filter(q => app.wrong && app.wrong.has(q.id));
+  const unitWrong = wrongQs.filter(q => q.unit === unit.unit);
   const view = el(`
     <section class="view chem-view">
-      <div class="progress-head">
-        <div class="big">${p.right}<span>/${p.total} 题做对过</span></div>
-        <div class="right tiny">第 ${unit.unit} 单元 · ${unit.questions.length} 题</div>
+      <div class="chem-head card">
+        <div class="chem-unit-title">第 ${unit.unit} 单元 · ${esc(unit.title)}</div>
+        <div class="chem-unit-sub">${unit.points.length} 条知识点 · ${unit.questions.length} 道题 · 本单元已做对 ${unitRight}</div>
+        <div class="chem-unit-chips" role="tablist" aria-label="切换单元">
+          ${chemUnits.map(u => `<button class="chem-unit-chip ${u.unit === unit.unit ? 'on' : ''}" data-unit="${u.unit}" role="tab" aria-selected="${u.unit === unit.unit}">${u.unit}</button>`).join('')}
+        </div>
+        <div class="chem-overall">
+          <span class="tiny">总进度</span>
+          <div class="bar"><i style="width:${allQs.length ? (rightAll / allQs.length) * 100 : 0}%"></i></div>
+          <b>${rightAll}/${allQs.length}</b>
+        </div>
       </div>
-      <div class="bar" style="margin-top:12px"><i style="width:${p.total ? (p.right / p.total) * 100 : 0}%"></i></div>
-      <div class="pick-row" style="margin-top:14px">
-        <button class="pick-btn" id="chemUnitPick">
-          <span class="pick-label">单元</span><span class="pick-value">第 ${unit.unit} 单元 · ${esc(unit.title)}</span><span class="pick-chev">${ICON.chev}</span>
-        </button>
+      <div class="chem-actions">
+        <button class="btn primary" id="chemStartUnit">开始练第 ${unit.unit} 单元（${unit.questions.length} 题）</button>
+        <div class="chem-actions-row">
+          ${unitWrong.length ? `<button class="btn ghost" id="chemUnitWrong">本单元错题 ${unitWrong.length}</button>` : ''}
+          ${wrongQs.length ? `<button class="btn ghost" id="chemAllWrong">化学错题 ${wrongQs.length}</button>` : ''}
+          <button class="btn ghost" id="chemReactor">化学反应器</button>
+        </div>
       </div>
-      <div class="section-label"><h2>知识点</h2><span class="tiny">${unit.points.length} 条</span></div>
-      <div class="card chem-points">
-        ${unit.points.map((t, i) => `<div class="chem-point"><span class="chem-point-no">${i + 1}</span><div class="grow">${esc(t)}</div></div>`).join('')}
+      <div class="seg chem-tabs" id="chemTabs">
+        <button data-tab="practice" class="${chemTab === 'practice' ? 'on' : ''}">练习 ${unit.questions.length}</button>
+        <button data-tab="points" class="${chemTab === 'points' ? 'on' : ''}">知识点 ${unit.points.length}</button>
       </div>
-      <div class="section-label"><h2>练习</h2><span class="tiny">${unit.questions.length} 题 · 已做对 ${unitRight}</span></div>
-      <button class="btn primary" id="chemStartUnit">开始练第 ${unit.unit} 单元（${unit.questions.length} 题）</button>
-      <div class="card" style="margin-top:12px" id="chemQList">
-        ${unit.questions.map((q, i) => {
-          const ok = (app.progress[q.id]?.ok || 0) > 0;
-          return `
-          <button class="row chem-q-row" data-qid="${esc(q.id)}">
-            <div class="unit-badge">${i + 1}</div>
-            <div class="grow">
-              <div class="name">${esc(chemTrim(q.stem, 42))}</div>
-              <div class="meta">${esc(q.kind)} · ${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}${ok ? ' · 已做对' : ''}</div>
-            </div>
-            <div class="chev">${ICON.chev}</div>
-          </button>`;
-        }).join('')}
+      <div id="chemPracticePane" ${chemTab === 'practice' ? '' : 'hidden'}>
+        <div class="card chem-q-list" id="chemQList">
+          ${unitQs.map((q, i) => {
+            const ok = (app.progress[q.id]?.ok || 0) > 0;
+            const wrong = app.wrong && app.wrong.has(q.id);
+            return `
+            <button class="row chem-q-row" data-qid="${esc(q.id)}">
+              <div class="unit-badge">${i + 1}</div>
+              <div class="grow">
+                <div class="name">${esc(chemFmt(chemTrim(q.stem, 44)))}</div>
+                <div class="meta">${esc(q.kind)} · ${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}${wrong ? ' · 错题' : ''}${ok ? ' · 已做对' : ''}</div>
+              </div>
+              <div class="chev">${ICON.chev}</div>
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="tiny chem-hint-line">点某道题可直接作答；也可以点上方按钮一次练完本单元。</div>
+      </div>
+      <div id="chemPointsPane" ${chemTab === 'points' ? '' : 'hidden'}>
+        <div class="chem-search-wrap">
+          <input class="search-input" id="chemPointSearch" placeholder="搜索知识点，如 氧气 / CO2 / 质量守恒" value="${esc(chemPointQuery)}" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="chem-points-bar">
+          <span class="tiny" id="chemPointCount"></span>
+          <button class="text-btn" id="chemPointsToggle">展开全部</button>
+        </div>
+        <div class="card chem-points" id="chemPointsList"></div>
       </div>
     </section>
   `);
-  view.querySelector('#chemUnitPick').addEventListener('click', () => {
-    openPickSheet('选择单元', chemUnits.map(u => ({
-      label: `第 ${u.unit} 单元 · ${u.title}`,
-      desc: `${u.questions.length} 题 · ${u.points.length} 条知识点`,
-      on: u.unit === chemUnitFilter,
-      onToggle: () => { chemUnitFilter = u.unit; },
-    })), { onClose: () => renderChemSubject() });
+  view.querySelectorAll('.chem-unit-chip').forEach(b => {
+    b.addEventListener('click', () => {
+      const u = Number(b.dataset.unit);
+      if (u === chemUnitFilter) return;
+      chemUnitFilter = u;
+      chemPointQuery = '';
+      chemPointAllOpen = false;
+      renderChemSubject();
+    });
   });
-  const enriched = unit.questions.map(q => ({ ...q, unit: unit.unit, unitTitle: unit.title }));
-  view.querySelector('#chemStartUnit').addEventListener('click', () => startChemQuiz(enriched, `第 ${unit.unit} 单元`, () => renderChemSubject()));
+  view.querySelector('#chemStartUnit').addEventListener('click', () => startChemQuiz(unitQs, `第 ${unit.unit} 单元`, () => renderChemSubject()));
+  view.querySelector('#chemUnitWrong')?.addEventListener('click', () => startChemQuiz(unitWrong, `第 ${unit.unit} 单元错题`, () => renderChemSubject()));
+  view.querySelector('#chemAllWrong')?.addEventListener('click', () => startChemQuiz(wrongQs, '化学错题', () => renderChemSubject()));
+  view.querySelector('#chemReactor').addEventListener('click', () => tools.renderChemReactor());
   view.querySelectorAll('.chem-q-row').forEach(b => {
     b.addEventListener('click', () => {
-      const q = enriched.find(x => x.id === b.dataset.qid);
+      const q = unitQs.find(x => x.id === b.dataset.qid);
       if (q) startChemQuiz([q], `第 ${unit.unit} 单元练习`, () => renderChemSubject());
     });
+  });
+
+  const pointsList = view.querySelector('#chemPointsList');
+  const pointCount = view.querySelector('#chemPointCount');
+  const pointsToggle = view.querySelector('#chemPointsToggle');
+  const searchInput = view.querySelector('#chemPointSearch');
+  const drawPoints = () => {
+    const q = chemPointQuery.trim();
+    const items = q
+      ? chemSearchPoints(q)
+      : unit.points.map((t, i) => ({ unit: unit.unit, unitTitle: unit.title, idx: i, text: t }));
+    pointCount.textContent = q ? `全部单元匹配到 ${items.length} 条` : `第 ${unit.unit} 单元共 ${items.length} 条`;
+    if (!items.length) {
+      pointsList.innerHTML = '<div class="empty">没有找到相关知识点，换个关键词试试</div>';
+      pointsToggle.hidden = true;
+      return;
+    }
+    pointsToggle.hidden = false;
+    pointsToggle.textContent = chemPointAllOpen ? '全部收起' : '展开全部';
+    pointsList.innerHTML = items.map(it => {
+      const p = chemSplitPoint(it.text);
+      return `<details class="chem-point" ${chemPointAllOpen ? 'open' : ''}>
+        <summary>
+          <span class="chem-point-no">${it.idx + 1}</span>
+          <span class="chem-point-title grow">${q ? `<span class="chem-point-unit">第${it.unit}单元</span>` : ''}${esc(p.title)}</span>
+          <span class="chem-chev">${ICON.chev}</span>
+        </summary>
+        <div class="chem-point-body">${esc(p.body)}</div>
+      </details>`;
+    }).join('');
+  };
+  drawPoints();
+  view.querySelectorAll('#chemTabs button').forEach(b => {
+    b.addEventListener('click', () => {
+      chemTab = b.dataset.tab;
+      view.querySelectorAll('#chemTabs button').forEach(x => x.classList.toggle('on', x === b));
+      view.querySelector('#chemPracticePane').hidden = chemTab !== 'practice';
+      view.querySelector('#chemPointsPane').hidden = chemTab !== 'points';
+      if (chemTab === 'points') drawPoints();
+    });
+  });
+  let chemSearchTimer = 0;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(chemSearchTimer);
+    chemSearchTimer = setTimeout(() => {
+      chemPointQuery = searchInput.value;
+      chemPointAllOpen = false;
+      drawPoints();
+    }, 120);
+  });
+  pointsToggle.addEventListener('click', () => {
+    chemPointAllOpen = !chemPointAllOpen;
+    pointsList.querySelectorAll('details').forEach(d => { d.open = chemPointAllOpen; });
+    pointsToggle.textContent = chemPointAllOpen ? '全部收起' : '展开全部';
   });
   show(view);
 }
@@ -2978,7 +3150,7 @@ function renderChemQuestion() {
         <span class="q-tag">${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}</span>
         ${q.unitTitle ? `<span class="q-tag">第 ${q.unit} 单元</span>` : ''}
       </div>
-      <div class="quiz-stem">${esc(q.stem)}</div>
+      <div class="quiz-stem">${esc(chemFmt(q.stem))}</div>
       ${isChoice ? `
         <div class="quiz-options" id="chemOpts">
           ${q.options.map((o, i) => {
@@ -2994,7 +3166,7 @@ function renderChemQuestion() {
         ${answered ? `
           <div class="quiz-feedback ${right ? 'ok' : 'bad'}">
             <div class="qf-mark">${right ? '✓ 答对了' : '✗ 答错了'} <span class="qf-answer">正确答案 ${q.answer}</span></div>
-            <div class="qf-explain">${esc(q.explain || '')}</div>
+            <div class="qf-explain">${esc(chemFmt(q.explain || ''))}</div>
           </div>
           <div style="margin-top:16px"><button class="btn primary" id="chemNext">${st.index + 1 >= st.list.length ? '看结果' : '下一题'}</button></div>
         ` : '<div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>'}
@@ -3002,7 +3174,7 @@ function renderChemQuestion() {
         ${st.revealed ? `
           <div class="quiz-feedback ok chem-answer">
             <div class="qf-mark">答案要点</div>
-            <div class="qf-explain">${esc(q.answer)}</div>
+            <div class="qf-explain">${esc(chemFmt(q.answer))}</div>
           </div>
           <div class="chem-self-row">
             <button class="btn ghost" id="chemNotSure">没把握</button>
@@ -5116,9 +5288,17 @@ function openDraftPad(item, opts = {}) {
         </div>
       </div>
       ${refHtml}
-      <div class="draft-body">
-        <div class="draft-bg ${opts.fig ? '' : 'hidden'}" id="draftBg" aria-hidden="true">${opts.fig || ''}</div>
-        <canvas class="draft-canvas" id="draftCanvas"></canvas>
+      <div class="draft-body" id="draftBody">
+        <div class="draft-stage" id="draftStage">
+          <div class="draft-bg ${opts.fig ? '' : 'hidden'}" id="draftBg" aria-hidden="true">${opts.fig || ''}</div>
+          <canvas class="draft-canvas" id="draftCanvas"></canvas>
+        </div>
+        <div class="draft-zoom-bar" id="draftZoomBar">
+          <button type="button" id="draftZoomOut" aria-label="缩小">−</button>
+          <span class="draft-zoom-val" id="draftZoomVal">100%</span>
+          <button type="button" id="draftZoomIn" aria-label="放大">＋</button>
+          <button type="button" id="draftZoomReset" aria-label="还原">还原</button>
+        </div>
         <textarea class="draft-text" id="draftText" hidden placeholder="在这里写过程、草稿……"></textarea>
       </div>
       <div class="draft-foot" id="draftFootDraw">
@@ -5137,6 +5317,10 @@ function openDraftPad(item, opts = {}) {
   document.body.appendChild(overlay);
   const canvas = overlay.querySelector('#draftCanvas');
   const ctx = canvas.getContext('2d');
+  const draftBody = overlay.querySelector('#draftBody');
+  const draftStage = overlay.querySelector('#draftStage');
+  const zoomBar = overlay.querySelector('#draftZoomBar');
+  const zoomVal = overlay.querySelector('#draftZoomVal');
   const textarea = overlay.querySelector('#draftText');
   const footDraw = overlay.querySelector('#draftFootDraw');
   const footText = overlay.querySelector('#draftFootText');
@@ -5154,15 +5338,44 @@ function openDraftPad(item, opts = {}) {
   let rafPending = false;
 
   function fitCanvas() {
-    rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, canvas.clientWidth || draftBody.clientWidth || 1);
+    const h = Math.max(1, canvas.clientHeight || draftBody.clientHeight || 1);
+    rect = { width: w, height: h };
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    canvas.width = Math.max(1, Math.round(w * dpr));
+    canvas.height = Math.max(1, Math.round(h * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     redraw();
   }
+
+  // 缩放 / 平移（只作用于画布和题目底图一起）
+  let zoom = 1, panX = 0, panY = 0;
+  const clampPan = () => {
+    const w = draftBody.clientWidth || 1, h = draftBody.clientHeight || 1;
+    if (zoom <= 1.001) { panX = 0; panY = 0; return; }
+    panX = Math.max(w - w * zoom, Math.min(0, panX));
+    panY = Math.max(h - h * zoom, Math.min(0, panY));
+  };
+  const applyView = () => {
+    clampPan();
+    draftStage.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    if (zoomVal) zoomVal.textContent = `${Math.round(zoom * 100)}%`;
+  };
+  const setZoom = (z, ax, ay) => {
+    const w = draftBody.clientWidth || 1, h = draftBody.clientHeight || 1;
+    const px = ax == null ? w / 2 : ax;
+    const py = ay == null ? h / 2 : ay;
+    const old = zoom;
+    const next = Math.max(1, Math.min(4, z));
+    if (Math.abs(next - old) < 0.001) return;
+    const bx = (px - panX) / old, by = (py - panY) / old;
+    zoom = next;
+    panX = px - zoom * bx;
+    panY = py - zoom * by;
+    applyView();
+  };
 
   function drawStroke(s) {
     if (!s.pts.length || !rect) return;
@@ -5221,21 +5434,61 @@ function openDraftPad(item, opts = {}) {
   }
 
   let cur = null;
+  const pointers = new Map();
+  let pinch = null;
   const getPt = (e) => {
-    const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+    const br = draftBody.getBoundingClientRect();
+    const w = rect ? rect.width : (br.width || 1);
+    const h = rect ? rect.height : (br.height || 1);
+    const x = (e.clientX - br.left - panX) / zoom;
+    const y = (e.clientY - br.top - panY) / zoom;
+    return [x / w, y / h];
   };
+  const pDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  const pMid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (!rect) fitCanvas();
     try { canvas.setPointerCapture(e.pointerId); } catch {}
-    pushUndo();
-    const cfg = SIZES[sizeIdx];
-    cur = { erase: tool === 'eraser', w: tool === 'eraser' ? cfg.eraser : cfg.pen, pts: [getPt(e)] };
-    st.strokes.push(cur);
-    scheduleRedraw();
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      pushUndo();
+      const cfg = SIZES[sizeIdx];
+      cur = { erase: tool === 'eraser', w: tool === 'eraser' ? cfg.eraser : cfg.pen, pts: [getPt(e)] };
+      st.strokes.push(cur);
+      scheduleRedraw();
+    } else if (pointers.size === 2) {
+      // 双指：取消刚起笔的那一笔，进入缩放/平移
+      if (cur) {
+        const idx = st.strokes.indexOf(cur);
+        if (idx >= 0) st.strokes.splice(idx, 1);
+        cur = null;
+        if (undoStack.length) undoStack.pop();
+        updateHistoryUi();
+        redraw();
+      }
+      const [a, b] = [...pointers.values()];
+      pinch = { d0: pDist(a, b), zoom0: zoom, pan0: { x: panX, y: panY }, mid0: pMid(a, b) };
+    }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size >= 2 && pinch) {
+      e.preventDefault();
+      const [a, b] = [...pointers.values()];
+      const br = draftBody.getBoundingClientRect();
+      const scale = Math.max(1, Math.min(4, pinch.zoom0 * (pDist(a, b) / pinch.d0)));
+      const m = pMid(a, b);
+      const mx0 = pinch.mid0.x - br.left, my0 = pinch.mid0.y - br.top;
+      const mx = m.x - br.left, my = m.y - br.top;
+      const bx = (mx0 - pinch.pan0.x) / pinch.zoom0;
+      const by = (my0 - pinch.pan0.y) / pinch.zoom0;
+      zoom = scale;
+      panX = mx - zoom * bx;
+      panY = my - zoom * by;
+      applyView();
+      return;
+    }
     if (!cur || !rect) return;
     e.preventDefault();
     const evts = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
@@ -5243,15 +5496,34 @@ function openDraftPad(item, opts = {}) {
     else cur.pts.push(getPt(e));
     scheduleRedraw();
   });
-  const endStroke = () => {
-    if (!cur) return;
-    cur = null;
-    persist();
-    redraw();
+  const endPointer = (e) => {
+    if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0 && cur) {
+      cur = null;
+      persist();
+      redraw();
+    }
   };
-  canvas.addEventListener('pointerup', endStroke);
-  canvas.addEventListener('pointercancel', endStroke);
-  canvas.addEventListener('pointerleave', endStroke);
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  // 双击画布：在 1x 与 2x 之间切换
+  let lastTap = 0;
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const now = Date.now();
+    if (now - lastTap < 300) {
+      const br = draftBody.getBoundingClientRect();
+      setZoom(zoom > 1.05 ? 1 : 2, e.clientX - br.left, e.clientY - br.top);
+      applyView();
+      lastTap = 0;
+    } else lastTap = now;
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const br = draftBody.getBoundingClientRect();
+    setZoom(zoom * (e.deltaY < 0 ? 1.12 : 0.89), e.clientX - br.left, e.clientY - br.top);
+  }, { passive: false });
 
   overlay.querySelectorAll('.draft-tool[data-tool]').forEach(b => {
     b.addEventListener('click', () => {
@@ -5320,24 +5592,40 @@ function openDraftPad(item, opts = {}) {
     activeTab = tab;
     overlay.querySelectorAll('#draftTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     canvas.hidden = tab !== 'draw';
+    draftStage.hidden = tab !== 'draw';
+    zoomBar.hidden = tab !== 'draw';
     textarea.hidden = tab !== 'text';
     footDraw.hidden = tab !== 'draw';
     footText.hidden = tab !== 'text';
     syncBg();
-    if (tab === 'draw') fitCanvas();
+    if (tab === 'draw') { setTimeout(() => { fitCanvas(); applyView(); }, 0); }
     else setTimeout(() => textarea.focus(), 60);
   }
   overlay.querySelectorAll('#draftTabs button').forEach(b => {
     b.addEventListener('click', () => setTab(b.dataset.tab));
   });
 
-  const onResize = () => { if (activeTab === 'draw') fitCanvas(); };
+  const onResize = () => { if (activeTab === 'draw') { fitCanvas(); applyView(); } };
   window.addEventListener('resize', onResize);
+  // 折叠/展开题目、软键盘弹出等导致画布尺寸变化时重新适配，保证落笔位置准确
+  const refBox = overlay.querySelector('#draftRef');
+  const onRefToggle = () => setTimeout(onResize, 0);
+  if (refBox) refBox.addEventListener('toggle', onRefToggle);
+  let ro = null;
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(() => { if (activeTab === 'draw') { fitCanvas(); applyView(); } });
+    ro.observe(draftBody);
+  }
+  overlay.querySelector('#draftZoomIn').addEventListener('click', () => setZoom(zoom * 1.25));
+  overlay.querySelector('#draftZoomOut').addEventListener('click', () => setZoom(zoom / 1.25));
+  overlay.querySelector('#draftZoomReset').addEventListener('click', () => { zoom = 1; panX = 0; panY = 0; applyView(); });
   const closeDraft = () => {
     persist();
     overlay.remove();
     window.removeEventListener('resize', onResize);
     document.removeEventListener('keydown', onDraftKey);
+    if (refBox) refBox.removeEventListener('toggle', onRefToggle);
+    if (ro) { ro.disconnect(); ro = null; }
   };
   const onDraftKey = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeDraft(); }

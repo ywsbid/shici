@@ -2,7 +2,7 @@
 import { grammarTopics } from './data-grammar.js';
 import { analyzeSentence, autoFixSentence, posTip, patternFor } from './sentence-check.js';
 import { chemUnits } from './data-chemistry.js';
-import { ATOMIC_MASS, formulaInfo, balanceEquation, searchKnowledge } from './chem-reactor.js';
+import { ATOMIC_MASS, formulaInfo, balanceEquation, suggestReactions, searchKnowledge } from './chem-reactor.js';
 
 export function mountTools(api) {
   const { el, esc, setTop, show, toast, app } = api;
@@ -523,6 +523,21 @@ export function mountTools(api) {
   }
 
   const chemPretty = f => esc(f).replace(/(\d+)/g, '<sub>$1</sub>');
+  const chemLineHtml = raw => {
+    const s = String(raw || '');
+    return s.split(/([+=＝→]|\s+)/).map(part => {
+      if (/^[+=＝→]$/.test(part) || /^\s+$/.test(part)) return esc(part);
+      const m = part.match(/^(\d+)?([A-Za-z][A-Za-z0-9()]*)([↑↓]?)$/);
+      if (m) return `${m[1] ? `<span class="cr-coeff">${m[1]}</span>` : ''}${chemPretty(m[2])}${m[3] ? esc(m[3]) : ''}`;
+      return esc(part);
+    }).join('');
+  };
+  const chemEqStringHtml = str => String(str || '').split(/\s*=\s*/).map(side =>
+    side.split(/\s*\+\s*/).map(term => {
+      const m = term.trim().match(/^(\d+)?([A-Za-z][A-Za-z0-9()]*)$/);
+      return m ? `${m[1] ? `<span class="cr-coeff">${m[1]}</span>` : ''}${chemPretty(m[2])}` : esc(term);
+    }).join(' + ')
+  ).join(' <b>=</b> ');
   const chemEqPretty = r => {
     const fmt = list => list.map(t => `${t.coeff > 1 ? t.coeff : ''}${chemPretty(t.formula)}`).join(' + ');
     return `${fmt(r.terms.filter(t => t.side === 'left'))} <b>=</b> ${fmt(r.terms.filter(t => t.side === 'right'))}`;
@@ -537,15 +552,25 @@ export function mountTools(api) {
       { label: 'H2O2 制氧气', val: 'H2O2 —MnO2→ H2O + O2' }, { label: 'KMnO4 分解', val: 'KMnO4 = K2MnO4 + MnO2 + O2' },
       { label: 'CH4 燃烧', val: 'CH4 + O2 = CO2 + H2O' }, { label: 'CaCO3 + HCl', val: 'CaCO3 + HCl = CaCl2 + H2O + CO2' },
     ];
+    const chemKeys = ['H', 'C', 'O', 'N', 'S', 'Cl', 'Na', 'K', 'Ca', 'Fe', 'Cu', 'Mg', 'Al', '+', '=', '→', '(', ')', '2', '3', '4', '5', '↑', '↓'];
     const massKeys = ['H', 'C', 'N', 'O', 'Na', 'Mg', 'Al', 'Si', 'P', 'S', 'Cl', 'K', 'Ca', 'Mn', 'Fe', 'Cu', 'Zn', 'Ag', 'I', 'Ba', 'Hg', 'Pb'];
     const view = el(`
       <section class="view chem-reactor-view">
         <div class="card cr-input-card">
           <div class="eyebrow">输入化学式或化学方程式</div>
           <input class="search-input cr-input" id="crInput" placeholder="例如 H2O 或 H2 + O2 = H2O" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button class="btn primary" id="crRun" style="margin-top:10px">解析 / 配平</button>
+          <div class="cr-preview" id="crPreview" aria-hidden="true"></div>
+          <div class="cr-keys" id="crKeys">
+            ${chemKeys.map(k => `<button type="button" class="fill-key cr-key" data-ins="${esc(k)}">${esc(k)}</button>`).join('')}
+            <button type="button" class="fill-key cr-key cr-key-del" id="crBackspace">退格</button>
+            <button type="button" class="fill-key cr-key cr-key-del" id="crClear">清空</button>
+          </div>
+          <div class="cr-btn-row">
+            <button class="btn primary" id="crRun">解析 / 配平</button>
+            <button class="btn ghost" id="crAuto">自动生成结果</button>
+          </div>
           <div class="cr-examples">
-            ${examples.map(e => `<button class="chip cr-ex" data-val="${esc(e.val)}">${esc(e.label)}</button>`).join('')}
+            ${examples.map(e => `<button class="chip cr-ex" data-val="${esc(e.val)}">${chemPretty(e.label)}</button>`).join('')}
           </div>
         </div>
         <div id="crResult"></div>
@@ -561,6 +586,21 @@ export function mountTools(api) {
     const input = view.querySelector('#crInput');
     const resultBox = view.querySelector('#crResult');
     const kbBox = view.querySelector('#crKb');
+    const preview = view.querySelector('#crPreview');
+    const syncPreview = () => {
+      const v = input.value.trim();
+      preview.innerHTML = v ? chemLineHtml(v) : '';
+      preview.classList.toggle('empty', !v);
+    };
+    const insertText = txt => {
+      const start = input.selectionStart == null ? input.value.length : input.selectionStart;
+      const end = input.selectionEnd == null ? start : input.selectionEnd;
+      input.value = input.value.slice(0, start) + txt + input.value.slice(end);
+      const pos = start + txt.length;
+      input.focus();
+      try { input.setSelectionRange(pos, pos); } catch {}
+      syncPreview();
+    };
     const renderKb = terms => {
       const kb = searchKnowledge(chemUnits, terms);
       if (!kb.points.length && !kb.questions.length) {
@@ -601,7 +641,7 @@ export function mountTools(api) {
               ${r.terms.map(t => `<span class="cr-mass-item"><b>${t.coeff > 1 ? t.coeff : ''}${chemPretty(t.formula)}</b><small>${t.mr}${t.coeff > 1 ? ' × ' + t.coeff + ' = ' + t.totalMass : ''}</small></span>`).join('')}
             </div>
             <div class="cr-eq-meta">质量比：${esc(r.massRatio)}</div>
-            ${r.already ? '' : `<div class="cr-eq-orig">原式：${esc(raw)}</div>`}
+            ${r.already ? '' : `<div class="cr-eq-orig">原式：${chemLineHtml(raw)}</div>`}
           </div>`;
         renderKb(terms);
       } else {
@@ -626,9 +666,61 @@ export function mountTools(api) {
         renderKb([info.formula]);
       }
     };
+    const runAuto = () => {
+      const raw = input.value.trim();
+      if (!raw) { toast('先输入化学式或反应物'); return; }
+      const r = suggestReactions(raw);
+      if (!r.ok) {
+        resultBox.innerHTML = `<div class="section-label"><h2>自动生成结果</h2><span class="tiny">未匹配</span></div><div class="card cr-err">${esc(r.error)}</div>`;
+        kbBox.innerHTML = '';
+        return;
+      }
+      if (r.mode === 'complete') { run(); return; }
+      const title = r.mode === 'formula' ? '包含该物质的常见反应' : '匹配到的反应';
+      resultBox.innerHTML = `
+        <div class="section-label"><h2>自动生成结果</h2><span class="tiny">${title} · ${r.candidates.length} 个</span></div>
+        <div class="card cr-auto-list">
+          ${r.candidates.map((c, i) => `
+            <div class="cr-auto-item">
+              <div class="cr-eq-line">${chemEqStringHtml(c.balanced)}</div>
+              <div class="cr-eq-meta">${[c.condition ? `条件：${esc(c.condition)}` : '', c.type ? esc(c.type) : ''].filter(Boolean).join(' · ') || '常见反应'}</div>
+              <button class="text-btn cr-use" data-i="${i}">填入并查看详情</button>
+            </div>`).join('')}
+        </div>`;
+      resultBox.querySelectorAll('.cr-use').forEach(b => {
+        b.addEventListener('click', () => {
+          const c = r.candidates[Number(b.dataset.i)];
+          input.value = c.balanced;
+          syncPreview();
+          run();
+        });
+      });
+      kbBox.innerHTML = '';
+    };
     view.querySelector('#crRun').addEventListener('click', run);
+    view.querySelector('#crAuto').addEventListener('click', runAuto);
+    input.addEventListener('input', syncPreview);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
-    view.querySelectorAll('.cr-ex').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.val; run(); }));
+    view.querySelectorAll('.cr-key[data-ins]').forEach(b => b.addEventListener('click', () => insertText(b.dataset.ins)));
+    view.querySelector('#crBackspace').addEventListener('click', () => {
+      const start = input.selectionStart == null ? input.value.length : input.selectionStart;
+      const end = input.selectionEnd == null ? start : input.selectionEnd;
+      if (start === end && start > 0) {
+        input.value = input.value.slice(0, start - 1) + input.value.slice(end);
+        const pos = start - 1;
+        input.focus();
+        try { input.setSelectionRange(pos, pos); } catch {}
+      } else {
+        input.value = input.value.slice(0, start) + input.value.slice(end);
+        const pos = start;
+        input.focus();
+        try { input.setSelectionRange(pos, pos); } catch {}
+      }
+      syncPreview();
+    });
+    view.querySelector('#crClear').addEventListener('click', () => { input.value = ''; syncPreview(); resultBox.innerHTML = ''; kbBox.innerHTML = ''; input.focus(); });
+    view.querySelectorAll('.cr-ex').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.val; syncPreview(); run(); }));
+    syncPreview();
     show(view);
   }
 
@@ -663,5 +755,5 @@ export function mountTools(api) {
     show(view);
   }
 
-  return { renderToolsHome, renderGraphTool, renderSentenceTool, renderRandomTool, compileExpr, items: TOOLS };
+  return { renderToolsHome, renderGraphTool, renderSentenceTool, renderRandomTool, renderChemReactor, compileExpr, items: TOOLS };
 }

@@ -3779,3 +3779,168 @@ html[data-mode="dark"] .cr-err { background: #3A2624 !important; border-color: #
 /* 发音跟读：监听中操作按钮 */
 .pron-listen-actions { display: flex; gap: 10px; margin-top: 10px; }
 .pron-listen-actions .btn { flex: 1; height: 40px; font-size: 13px; }
+
+/* 化学反应器：快捷键键盘 / 输入预览 / 自动生成结果 */
+.cr-preview {
+  margin-top: 8px;
+  min-height: 24px;
+  padding: 4px 2px;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.6;
+  word-break: break-all;
+}
+.cr-preview.empty { display: none; }
+.cr-preview sub { font-size: 0.62em; }
+.cr-coeff { font-family: var(--sans); font-weight: 600; font-size: 0.92em; color: var(--accent); margin-right: 1px; }
+.cr-keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cr-keys .fill-key { min-width: 38px; height: 34px; padding: 0 8px; font-size: 14px; font-family: var(--serif); }
+.cr-keys .cr-key-del { font-family: var(--sans); font-size: 12px; min-width: 44px; color: var(--ink-2); }
+.cr-btn-row { display: flex; gap: 10px; margin-top: 10px; }
+.cr-btn-row .btn { flex: 1; height: 48px; font-size: 14px; }
+.cr-auto-list { padding: 0; }
+.cr-auto-item { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.cr-auto-item:last-child { border-bottom: 0; }
+.cr-auto-item .cr-eq-line { font-size: 15px; }
+.cr-auto-item .cr-use { margin-top: 6px; padding-left: 0; }
+
+/* 化学反应器：快捷键键盘 / 输入预览 / 自动生成结果 */
+.cr-preview {
+  margin-top: 8px;
+  min-height: 24px;
+  padding: 4px 2px;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.6;
+  word-break: break-all;
+}
+.cr-preview.empty { display: none; }
+.cr-preview sub { font-size: 0.62em; }
+.cr-coeff { font-family: var(--sans); font-weight: 600; font-size: 0.92em; color: var(--accent); margin-right: 1px; }
+.cr-keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cr-keys .fill-key { min-width: 38px; height: 34px; padding: 0 8px; font-size: 14px; font-family: var(--serif); }
+.cr-keys .cr-key-del { font-family: var(--sans); font-size: 12px; min-width: 44px; color: var(--ink-2); }
+.cr-btn-row { display: flex; gap: 10px; margin-top: 10px; }
+.cr-btn-row .btn { flex: 1; height: 48px; font-size: 14px; }
+.cr-auto-list { padding: 0; }
+.cr-auto-item { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.cr-auto-item:last-child { border-bottom: 0; }
+.cr-auto-item .cr-eq-line { font-size: 15px; }
+.cr-auto-item .cr-use { margin-top: 6px; padding-left: 0; }
+
+/* 草稿纸：缩放平移层 + 双指缩放控制条 */
+.draft-body { overflow: hidden; }
+.draft-stage { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.draft-zoom-bar {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .9);
+  border: 1px solid var(--line);
+}
+.draft-zoom-bar button {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.draft-zoom-bar button:active { background: var(--surface-2); }
+.draft-zoom-val {
+  min-width: 38px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 化学反应器快捷示例：下标不参与 flex 间距，贴着元素符号 */
+.cr-examples .chip { gap: 0; align-items: baseline; }
+.cr-examples .chip sub { font-size: .72em; margin-left: 0; }
+
+/* 发音跟读：录音波形与音频分析指标 */
+.pron-live, .pron-wave { display: block; width: 100%; height: 56px; margin-top: 10px; border-radius: 8px; background: var(--surface-2); }
+.pron-wave { height: 56px; margin-top: 10px; }
+.pron-timer { margin-left: auto; font-family: var(--serif); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.pron-listening { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.pron-metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.pron-metric { display: flex; flex-direction: column; gap: 1px; padding: 7px 9px; border-radius: 9px; background: var(--surface-2); }
+.pron-metric span { font-size: 10.5px; color: var(--ink-3); }
+.pron-metric b { font-size: 12.5px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pron-feedback .pron-tips { margin: 10px 0 0; }
+.pron-feedback .pron-tips li { margin-top: 2px; }
+
+/* 发音跟读：指标奇数个时最后一个占满整行 */
+.pron-metric-grid .pron-metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* 化学科目页新版布局 */
+.chem-head { padding: 14px 14px 12px; }
+.chem-unit-title { font-family: var(--serif); font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+.chem-unit-sub { margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+.chem-unit-chips { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.chem-unit-chips::-webkit-scrollbar { display: none; }
+.chem-unit-chip {
+  flex: 0 0 auto;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.chem-unit-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chem-overall { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.chem-overall .bar { flex: 1; margin: 0; }
+.chem-overall b { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 600; }
+.chem-actions { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.chem-actions .btn.primary { width: 100%; height: 48px; font-size: 14.5px; }
+.chem-actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.chem-actions-row .btn { flex: 1 1 auto; height: 38px; font-size: 12.5px; padding: 0 10px; }
+.chem-tabs { margin-top: 16px; }
+.chem-search-wrap { margin-bottom: 8px; }
+.chem-points-bar { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 6px; }
+.chem-points { padding: 0; }
+.chem-point { display: block; padding: 0; border-bottom: 1px solid var(--line); }
+.chem-point:last-child { border-bottom: 0; }
+.chem-point summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.chem-point summary::-webkit-details-marker { display: none; }
+.chem-point-title { font-size: 13.5px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+.chem-point-unit {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.chem-chev { flex: 0 0 auto; width: 16px; height: 16px; display: grid; place-items: center; color: var(--ink-3); transition: transform .18s var(--ease); }
+.chem-chev svg { width: 13px; height: 13px; transform: rotate(90deg); }
+.chem-point[open] .chem-chev svg { transform: rotate(-90deg); }
+.chem-point-body { padding: 0 14px 12px 44px; font-size: 12.5px; line-height: 1.8; color: var(--ink-2); word-break: break-word; overflow-wrap: anywhere; }
+.chem-point-no { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 600; display: grid; place-items: center; margin-top: 1px; }
+.chem-hint-line { margin-top: 8px; text-align: center; }

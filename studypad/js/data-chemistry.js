@@ -20,7 +20,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "下列过程涉及化学变化",
+        "stem": "下列过程涉及化学变化的是",
         "answer": "D",
         "type": "choice",
         "options": [
@@ -36,7 +36,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "下列属于化学变化",
+        "stem": "下列属于化学变化的是",
         "answer": "C",
         "type": "choice",
         "options": [
@@ -52,7 +52,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "实验操作",
-        "stem": "下列操作正确:A火柴点燃酒精灯 B倾倒液体(瓶塞正放、标签未向手心) C加热试管液体(体积超1/3) D天平称量(左码右物)",
+        "stem": "下列操作正确的是:A火柴点燃酒精灯 B倾倒液体(瓶塞正放、标签未向手心) C加热试管液体(体积超1/3) D天平称量(左码右物)",
         "answer": "A;错误要点:瓶塞倒放标签向手心、液体不超试管容积1/3、左物右码",
         "type": "card",
         "id": "c1-q2",
@@ -62,7 +62,7 @@ export const chemUnits = [
         "level": 2,
         "levelName": "中档",
         "kind": "选择",
-        "stem": "下列说法错误",
+        "stem": "下列说法错误的是",
         "answer": "A",
         "type": "choice",
         "options": [
@@ -107,7 +107,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "人体吸入空气主要利用其中",
+        "stem": "人体吸入空气主要利用其中的",
         "answer": "A",
         "type": "choice",
         "options": [
@@ -143,7 +143,7 @@ export const chemUnits = [
         "level": 2,
         "levelName": "中档",
         "kind": "选择",
-        "stem": "实验现象描述错误",
+        "stem": "实验现象描述错误的是",
         "answer": "D",
         "type": "choice",
         "options": [
@@ -178,7 +178,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "下列说法正确",
+        "stem": "下列说法正确的是",
         "answer": "D",
         "type": "choice",
         "options": [
@@ -194,7 +194,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "微观解释错误",
+        "stem": "微观解释错误的是",
         "answer": "C",
         "type": "choice",
         "options": [
@@ -210,7 +210,7 @@ export const chemUnits = [
         "level": 2,
         "levelName": "中档",
         "kind": "选择",
-        "stem": "硒原子序数34,说法错误",
+        "stem": "硒原子序数为34，下列说法错误的是",
         "answer": "B",
         "type": "choice",
         "options": [
@@ -226,7 +226,7 @@ export const chemUnits = [
         "level": 2,
         "levelName": "中档",
         "kind": "化学用语",
-        "stem": "下列化学用语正确:A H2O中\"2\"表示2个氢原子 B 2个亚铁离子写作2Fe²⁺ C保持氮气化学性质的最小微粒N D氦气化学式He2",
+        "stem": "下列化学用语正确的是:A H2O中\"2\"表示2个氢原子 B 2个亚铁离子写作2Fe²⁺ C保持氮气化学性质的最小微粒N D氦气化学式He2",
         "answer": "B;A:一个水分子含2个氢原子;C:N2;D:He",
         "type": "card",
         "id": "c3-q3",
@@ -255,7 +255,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "名称/化学式/俗称一致",
+        "stem": "名称/化学式/俗称一致的是",
         "answer": "A",
         "type": "choice",
         "options": [
@@ -264,14 +264,14 @@ export const chemUnits = [
           "碳酸钠 Na2CO3 小苏打",
           "乙醇 CH3COOH 酒精"
         ],
-        "explain": ";B应为Ca(OH)2;C俗称苏打/纯碱;D乙醇C2H5OH",
+        "explain": "B应为Ca(OH)2;C俗称苏打/纯碱;D乙醇C2H5OH",
         "id": "c4-q0"
       },
       {
         "level": 1,
         "levelName": "基础",
         "kind": "化学用语",
-        "stem": "化学式正确:A氖气Ne2 B氧化钠Na2O C1个水分子H2O2 D2个氮原子N2",
+        "stem": "化学式正确的是:A氖气Ne2 B氧化钠Na2O C1个水分子H2O2 D2个氮原子N2",
         "answer": "B",
         "type": "card",
         "id": "c4-q1",
@@ -281,7 +281,7 @@ export const chemUnits = [
         "level": 2,
         "levelName": "中档",
         "kind": "化学式计算",
-        "stem": "山奈酚C15H10O6,说法正确:A由4种元素组成 B碳元素质量分数最大 C含有31个原子 D氢氧元素质量比5:3",
+        "stem": "山奈酚C15H10O6，说法正确的是:A由4种元素组成 B碳元素质量分数最大 C含有31个原子 D氢氧元素质量比5:3",
         "answer": "B;A:2种元素;C:一个分子共31个原子;D:H:O=10:96=5:48",
         "type": "card",
         "id": "c4-q2",
@@ -323,7 +323,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "方程式书写配平正确",
+        "stem": "方程式书写配平正确的是",
         "answer": "A",
         "type": "choice",
         "options": [
@@ -332,7 +332,7 @@ export const chemUnits = [
           "2Al+O3—点燃→Al2O3",
           "2MnO4—Δ→K2MnO4+MnO2+O2↑"
         ],
-        "explain": ";B SO2后气体↑多余;C应为O2;D化学式缺K(2KMnO4",
+        "explain": "B SO2后气体↑多余;C应为O2;D化学式缺K(2KMnO4",
         "id": "c5-q0"
       },
       {
@@ -407,7 +407,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "自来水厂净水说法错误",
+        "stem": "自来水厂净水说法错误的是",
         "answer": "D",
         "type": "choice",
         "options": [
@@ -441,7 +441,7 @@ export const chemUnits = [
         "level": 1,
         "levelName": "基础",
         "kind": "选择",
-        "stem": "不符合绿色低碳理念",
+        "stem": "不符合绿色低碳理念的是",
         "answer": "A",
         "type": "choice",
         "options": [
