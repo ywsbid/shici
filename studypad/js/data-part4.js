@@ -133,7 +133,16 @@ import { unitsPart2 } from './data-part2.js';
 import { unitsPart3 } from './data-part3.js';
 import { unitsBasic } from './data-basic.js';
 
-const all = unitsPart1.concat(unitsPart2, unitsPart3, unitsPart4, unitsBasic);
+import { unitsWordsExtra } from './data-words-extra.js';
+
+// 复制一层，避免把新增词写回原始数组（脚本/测试还会读原始词表）
+const all = unitsPart1.concat(unitsPart2, unitsPart3, unitsPart4, unitsBasic)
+  .map(u => ({ ...u, words: u.words.slice() }));
+for (const ex of unitsWordsExtra) {
+  const u = all.find(x => x.unit === ex.unit);
+  if (u) u.words.push(...ex.words);
+  else all.push({ unit: ex.unit, title: ex.title || `Unit ${ex.unit}`, words: ex.words.slice() });
+}
 const seenGlobal = new Set();
 export const units = all.map(u => {
   const words = u.words

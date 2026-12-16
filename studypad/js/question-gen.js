@@ -2,7 +2,7 @@
 // 输出题目结构与现有题库一致：{ id, type, stem, options/answer 或 answers, explain, level, tag, fig, generated, subject }
 import {
   figParabola, figHyperbola, figPointRotation, figCircleChord,
-  figInscribedAngle, figDiameterTriangle, figTangent, figSector,
+  figInscribedAngle, figTangent,
   figRegularPolygon, figLineCircle,
 } from './figures.js';
 

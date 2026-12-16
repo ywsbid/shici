@@ -11,6 +11,7 @@ const KEY_PAPERS = 'studypad.papers.v1';
 const KEY_DRAFTS = 'studypad.drafts.v1';
 const KEY_PAPER_CONFIG = 'studypad.paper-config.v1';
 const KEY_PAPER_DRAFT = 'studypad.paper-draft.v1';
+const KEY_PRON = 'studypad.pron.v1';
 
 export const DAILY_GOAL = 15;
 
@@ -72,7 +73,6 @@ function migrateV1(totalWords) {
 
 // 总词数与词库版本由 main 告知（store 不 import 词库，避免循环）
 let totalWords = 0;
-let libId = '';
 const KEY_LIB = 'studypad.libid';
 export function setTotalWords(n) {
   totalWords = n;
@@ -81,7 +81,6 @@ export function setTotalWords(n) {
 // 词库换了（比如从旧版 14 单元换成 2024 新版 8 单元），旧进度对不上，清掉
 export function useLibrary(id) {
   if (!id) return;
-  libId = id;
   const prev = read(KEY_LIB, '');
   if (prev !== id) {
     write(KEY_PROGRESS, {});
@@ -95,6 +94,7 @@ export function useLibrary(id) {
     write(KEY_DRAFTS, {});
     write(KEY_PAPER_CONFIG, null);
     write(KEY_STUDY, null);
+    write(KEY_PRON, {});
     try { localStorage.removeItem(KEY_PAPER_DRAFT); } catch {}
     write(KEY_LIB, id);
   }
@@ -257,7 +257,7 @@ export function loadWrong() {
 // daily: { [date]: { learned: Set(词id), dictated: Set(词id), correct: 次数, total: 次数, ops: 次数 } }
 // 存成数组方便 JSON 序列化
 function dailyEmpty() {
-  return { learned: [], dictated: [], correct: 0, total: 0, math: 0, mathOk: 0 };
+  return { learned: [], dictated: [], correct: 0, total: 0, math: 0, mathOk: 0, grammar: 0, grammarOk: 0 };
 }
 
 function bumpDaily(kind, wordId, correct) {
@@ -273,6 +273,10 @@ function bumpDaily(kind, wordId, correct) {
   if (kind === 'math') {
     item.math = (item.math || 0) + 1;
     if (correct) item.mathOk = (item.mathOk || 0) + 1;
+  }
+  if (kind === 'grammar') {
+    item.grammar = (item.grammar || 0) + 1;
+    if (correct) item.grammarOk = (item.grammarOk || 0) + 1;
   }
   daily[key] = item;
   const keys = Object.keys(daily).sort();
@@ -295,6 +299,26 @@ export function markMathDone(correct) {
   bumpDaily('math', null, correct);
 }
 
+export function markGrammarDone(correct) {
+  bumpDaily('grammar', null, correct);
+}
+
+export function clearWrongDone() {
+  write(KEY_WRONG_DONE, []);
+}
+
+// 重置指定单元/章节：删掉这些 id 的进度、错题与已掌握记录（收藏保留）
+export function resetRecords(ids) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  const drop = new Set(ids);
+  const p = loadProgress();
+  for (const id of drop) delete p[id];
+  write(KEY_PROGRESS, p);
+  write(KEY_WRONG, read(KEY_WRONG, []).filter(id => !drop.has(id)));
+  write(KEY_WRONG_DONE, read(KEY_WRONG_DONE, []).filter(id => !drop.has(id)));
+  clearStudyState();
+}
+
 export function loadToday() {
   const d = read(KEY_DAILY, {})[today()] || dailyEmpty();
   const enDone = new Set([...d.learned, ...d.dictated]).size;
@@ -305,10 +329,12 @@ export function loadToday() {
     total: d.total,
     math: d.math || 0,
     mathOk: d.mathOk || 0,
+    grammar: d.grammar || 0,
+    grammarOk: d.grammarOk || 0,
     // 今日英语去重词数（learned 与 dictated 的并集）
     enDone,
-    // 今日完成量：学过的不同词 + 默写过的不同词（去重）+ 数学做题数
-    done: enDone + (d.math || 0),
+    // 今日完成量：学过的不同词 + 默写过的不同词（去重）+ 数学做题数 + 语法题数
+    done: enDone + (d.math || 0) + (d.grammar || 0),
   };
 }
 
@@ -317,7 +343,7 @@ export function loadStreak() {
   const daily = read(KEY_DAILY, {});
   const active = k => {
     const d = daily[k];
-    return d && (d.total || d.learned.length || d.math);
+    return d && (d.total || d.learned.length || d.math || d.grammar);
   };
   let cur = today();
   if (!active(cur)) cur = dayBefore(cur, 1);
@@ -346,6 +372,8 @@ export function loadRecentDays(n = 7) {
       correct: d.correct || 0,
       math: d.math || 0,
       mathOk: d.mathOk || 0,
+      grammar: d.grammar || 0,
+      grammarOk: d.grammarOk || 0,
     });
     cur = dayBefore(cur, 1);
   }
@@ -408,6 +436,21 @@ export function clearPaperDraft() {
   try { localStorage.removeItem(KEY_PAPER_DRAFT); } catch {}
 }
 
+// 发音跟读记录：{ [wordId]: { best: 最高分, tries: 次数, last: 时间 } }
+export function loadPronRecords() {
+  const r = read(KEY_PRON, {});
+  return r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+}
+export function savePronAttempt(wordId, score) {
+  const all = loadPronRecords();
+  const cur = all[wordId] || { best: 0, tries: 0, last: 0 };
+  const s = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
+  const next = { best: Math.max(cur.best || 0, s), tries: (cur.tries || 0) + 1, last: Date.now() };
+  all[wordId] = next;
+  write(KEY_PRON, all);
+  return next;
+}
+
 export function loadSettings() {
   return { autoSpeak: false, dictateBatch: 10, dictateMode: 'mix', dailyGoal: DAILY_GOAL, ...read(KEY_SETTINGS, {}) };
 }
@@ -438,6 +481,7 @@ export function exportData() {
     papers: loadPapers(),
     drafts: loadDrafts(),
     paperDraft: loadPaperDraft(),
+    pron: loadPronRecords(),
     settings,
   }, null, 2);
 }
@@ -477,6 +521,7 @@ export function importData(text) {
   if (obj.drafts && typeof obj.drafts === 'object' && !Array.isArray(obj.drafts)) write(KEY_DRAFTS, obj.drafts);
   if (obj.paperDraft && typeof obj.paperDraft === 'object' && Array.isArray(obj.paperDraft.ids)) write(KEY_PAPER_DRAFT, obj.paperDraft);
   else clearPaperDraft();
+  if (obj.pron && typeof obj.pron === 'object' && !Array.isArray(obj.pron)) write(KEY_PRON, obj.pron);
   if (obj.settings && typeof obj.settings === 'object' && !Array.isArray(obj.settings)) {
     const cur = loadSettings();
     const next = { ...cur, ...obj.settings };
@@ -501,5 +546,6 @@ export function clearSaved() {
   write(KEY_PAPER_CONFIG, null);
   write(KEY_STUDY, null);
   clearPaperDraft();
+  write(KEY_PRON, {});
   try { localStorage.removeItem('studypad.remind-shown'); } catch {}
 }

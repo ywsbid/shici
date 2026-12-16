@@ -6,10 +6,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const BASE = 'http://localhost:5180/';
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/manifest.json'), 'utf8'));
 const CHROME = process.env.CHROME_PATH || '/opt/chrome/chrome-linux-arm64/chrome';
 
 let serverChild = null;
@@ -29,7 +31,6 @@ async function ensureServer() {
   throw new Error('本地服务启动失败');
 }
 
-const logs = [];
 const errors = [];
 let passed = 0;
 async function step(name, fn) {
@@ -110,15 +111,25 @@ try {
       await tab(id);
       assert.ok((await title()).includes(txt), `tab ${id} 标题: ${await title()}`);
     }
+    // 首页快捷面板：左侧把手打开、点背景关闭
+    await page.click('#sideHandle');
+    await page.waitForSelector('.side-drawer.open');
+    assert.ok((await page.locator('.side-drawer').innerText()).includes('快捷面板'));
+    await page.locator('.side-backdrop').click({ position: { x: 340, y: 400 } });
+    await page.waitForTimeout(260);
+    assert.equal(await page.locator('.side-drawer.open').count(), 0);
   });
 
   await step('设置 → 软件介绍 → 返回链路', async () => {
-    await page.click('.icon-btn[aria-label="设置"]');
+    await gotoHome();
+    await page.click('#sideHandle');
+    await page.waitForSelector('.side-drawer.open');
+    await page.locator('.side-item').filter({ hasText: '设置' }).click();
     await waitTitle('设置');
     await page.click('#aboutRow');
     await waitTitle('关于墨知');
     const stats = await page.locator('.about-stats').innerText();
-    assert.ok(stats.includes('777') && stats.includes('196') && stats.includes('56'), stats);
+    assert.ok(stats.includes(String(manifest.english.words)) && stats.includes(String(manifest.math.questions)) && stats.includes(String(manifest.grammar.questions)), stats);
     assert.ok((await page.locator('.about-sys').count()) >= 6);
     await page.click('.icon-btn.back');
     await waitTitle('设置');
@@ -135,11 +146,20 @@ try {
     await page.click('#sentenceCheck');
     await page.waitForSelector('.sentence-score');
     const score = await page.locator('.sentence-score').innerText();
-    assert.ok(score.includes('34'), score);
+    assert.ok(score.includes('38'), score);
     const labels = await page.locator('.sc-label').allInnerTexts();
     assert.match(labels[0], /反身代词 herself 不能单独作主语/);
     assert.match(labels[1], /is people 单复数不一致/);
     assert.equal((await page.locator('.sf-text').innerText()).trim(), 'She is a person.');
+    // 不认识的词按单数主语处理，只查语法不管语义
+    await setInput('#swInput', 'brave', 'change');
+    await page.fill('#sentenceInput', 'haap is know');
+    await page.click('#sentenceCheck');
+    await page.waitForTimeout(150);
+    assert.equal((await page.locator('.sf-text').innerText()).trim(), 'Haap knows.');
+    const labels2 = await page.locator('.sc-label').allInnerTexts();
+    assert.ok(labels2.some(t => /be 动词多余/.test(t)));
+    assert.ok(!labels2.some(t => /语义/.test(t)));
   });
 
   await step('数学随机出题：生成/答题/隔离/再出一组', async () => {
@@ -251,6 +271,127 @@ try {
     await page.click('#submitPaper');
     await waitTitle('试卷批改');
     assert.equal(await page.locator('#paperDone').innerText(), '返回试卷页');
+  });
+
+  await step('语法错题计入错题本，选择器原位展开', async () => {
+    await gotoHome();
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForSelector('#tabbar .tab');
+    await tab('learn');
+    await page.locator('.subj-card, .subject').filter({ hasText: '英语' }).first().click();
+    await waitTitle('英语');
+    await page.click('#grammarEntry');
+    await page.waitForSelector('.grammar-card');
+    await page.locator('.grammar-card').first().click();
+    await page.waitForSelector('#grammarStart');
+    await page.click('#grammarStart');
+    let gotWrong = false;
+    for (let i = 0; i < 7 && !gotWrong; i++) {
+      const letters = await page.$$eval('.quiz-opt', els => els.map(e => e.dataset.opt));
+      for (const l of letters) {
+        await page.locator(`.quiz-opt[data-opt="${l}"]`).click();
+        await page.waitForTimeout(80);
+        if (await page.locator('.quiz-feedback.bad').count()) { gotWrong = true; break; }
+        if (await page.locator('#grammarNext').count()) { await page.click('#grammarNext'); await page.waitForTimeout(80); }
+      }
+    }
+    assert.ok(gotWrong, '应能答错一题');
+    const wrongIds = await page.evaluate(() => JSON.parse(localStorage.getItem('studypad.wrong.v1') || '[]'));
+    assert.ok(wrongIds.some(id => /^g\d+-q\d+$/.test(id)), '语法错题应写入错题本');
+    const daily = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('studypad.daily.v2') || '{}'); return Object.values(d).pop(); });
+    assert.ok(daily.grammar >= 1, '语法答题应计入每日统计');
+    await gotoHome();
+    await tab('me');
+    await page.locator('.row').filter({ hasText: '错题本' }).click();
+    await waitTitle('错题本');
+    assert.ok(await page.locator('#wbGrammarList').count() === 1, '错题本应有语法错题区');
+    await gotoHome();
+    await tab('learn');
+    await page.locator('.subj-card, .subject').filter({ hasText: '数学' }).first().click();
+    await waitTitle('数学');
+    await page.click('#pickLevel');
+    await page.waitForSelector('.pick-inline');
+    assert.equal(await page.locator('.pick-sheet').count(), 0, '不出现底部选择层');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.pick-inline').count(), 0, 'Esc 收起原位面板');
+  });
+
+  await step('听音选义、深色模式、知识点速查、重置单元', async () => {
+    await gotoHome();
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForSelector('#tabbar .tab');
+    await tab('learn');
+    await page.locator('.subj-card, .subject').filter({ hasText: '英语' }).first().click();
+    await waitTitle('英语');
+    await page.click('#listenQuiz');
+    await page.waitForSelector('.listen-card');
+    assert.equal(await page.locator('.quiz-opt').count(), 4);
+    await page.locator('.quiz-opt').first().click();
+    await page.waitForSelector('.quiz-feedback');
+    await gotoHome();
+    await tab('me');
+    await page.locator('.row').filter({ hasText: '设置' }).first().click();
+    await waitTitle('设置');
+    await page.click('#modeRow');
+    await page.waitForSelector('.pick-inline');
+    await page.locator('.pick-inline .pick-option').filter({ has: page.locator('.po-name', { hasText: /^深色$/ }) }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.mode === 'dark');
+    await page.click('#modeRow');
+    await page.locator('.pick-inline .pick-option').filter({ has: page.locator('.po-name', { hasText: /^浅色$/ }) }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.mode === 'light');
+    await page.locator('#resetUnitRow').scrollIntoViewIfNeeded();
+    await page.click('#resetUnitRow');
+    await page.waitForSelector('[data-reset]');
+    assert.equal(await page.locator('[data-reset]').count(), 15);
+    await gotoHome();
+    await tab('learn');
+    await page.locator('.subj-card, .subject').filter({ hasText: '数学' }).first().click();
+    await waitTitle('数学');
+    await page.click('#mathTerms');
+    await page.waitForSelector('.term-row');
+    assert.ok(await page.locator('.term-row').count() > 10, '知识点条目');
+  });
+
+  await step('发音跟读：评分、重试、提示、结果与记录', async () => {
+    await gotoHome();
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForSelector('#tabbar .tab');
+    await tab('learn');
+    await page.locator('.subj-card, .subject').filter({ hasText: '英语' }).first().click();
+    await waitTitle('英语');
+    await page.click('#pronEntry');
+    await page.waitForSelector('.pron-card');
+    assert.match(await title(), /第 1\/\d+ 题/);
+    // 第一次故意识别错
+    await page.evaluate(() => { window.__pronMock = () => ({ texts: ['zzzz'] }); });
+    await page.click('#pronMic');
+    await page.waitForSelector('.pron-feedback.bad');
+    // 再读一次并读对
+    await page.evaluate(() => { window.__pronMock = () => ({ texts: [document.querySelector('.pron-word').textContent] }); });
+    await page.click('#pronRetry');
+    await page.waitForSelector('.pron-feedback.ok');
+    assert.equal((await page.locator('.pron-score').innerText()).trim(), '100');
+    // 发音提示
+    await page.click('#pronHint');
+    await page.waitForSelector('.pron-hint');
+    assert.ok((await page.locator('.pron-hint').innerText()).includes('发音提示'));
+    // 下一个词后全部跳过直到结果页
+    await page.click('#pronNext');
+    for (let i = 0; i < 12; i++) {
+      if (await page.locator('#pronAgain').count()) break;
+      if (await page.locator('#pronSkip').count()) await page.click('#pronSkip');
+      else await page.waitForTimeout(80);
+    }
+    await waitTitle('发音跟读结果');
+    assert.ok(await page.locator('#pronAgain').count(), '结果页再练一组按钮');
+    const pronStore = await page.evaluate(() => JSON.parse(localStorage.getItem('studypad.pron.v1') || '{}'));
+    const first = Object.values(pronStore)[0];
+    assert.ok(first && first.best === 100 && first.tries >= 2, '跟读记录已保存');
+    await page.evaluate(() => { window.__pronMock = null; });
   });
 
   await step('全程无控制台/页面错误', async () => {

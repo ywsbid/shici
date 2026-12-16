@@ -1,0 +1,21 @@
+{
+  "root": true,
+  "env": { "browser": true, "es2022": true },
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" },
+  "rules": {
+    "no-undef": "error",
+    "no-dupe-keys": "error",
+    "no-dupe-args": "error",
+    "no-unreachable": "error",
+    "no-const-assign": "error",
+    "no-redeclare": "error",
+    "no-self-assign": "error",
+    "no-unused-vars": ["warn", { "args": "none", "varsIgnorePattern": "^_" }]
+  },
+  "overrides": [
+    {
+      "files": ["tests/**", "scripts/**"],
+      "env": { "browser": true, "node": true }
+    }
+  ]
+}

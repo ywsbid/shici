@@ -1,0 +1,268 @@
+[
+  {
+    "chapter": 25,
+    "type": "choice",
+    "level": 4,
+    "tag": "应用题",
+    "stem": "某商店销售一种商品，每件进价 40 元，售价 60 元时每周可卖出 200 件。市场调查发现：售价每降低 1 元，每周可多卖出 20 件。商店希望每周获得 4000 元利润，且尽可能让顾客得到实惠（售价尽量低），则每件应定价（ ）",
+    "options": [
+      "50 元",
+      "55 元",
+      "60 元",
+      "45 元"
+    ],
+    "answer": "A",
+    "explain": "设每件降价 x 元，则每件利润 (20 − x) 元，每周销量 (200 + 20x) 件。由 (20 − x)(200 + 20x) = 4000，化简得 (20 − x)(10 + x) = 200，即 x² − 10x = 0，解得 x = 0 或 x = 10。x = 0 时售价 60 元，x = 10 时售价 50 元。要让顾客更实惠，取售价 50 元。"
+  },
+  {
+    "chapter": 25,
+    "type": "fill",
+    "level": 4,
+    "tag": "应用题",
+    "stem": "如图，用长 32 m 的篱笆围一个矩形花圃，其中一面靠墙（墙长 18 m），另外三面用篱笆。设垂直于墙的一边长为 x m，若花圃面积为 120 m²，则 x = ______（单位：m）",
+    "answers": [
+      "10",
+      "10m",
+      "10米"
+    ],
+    "explain": "平行于墙的一边长为 (32 − 2x) m。由面积 x(32 − 2x) = 120，得 x² − 16x + 60 = 0，解得 x = 6 或 x = 10。墙长只有 18 m，所以 32 − 2x ≤ 18，即 x ≥ 7（同时 32 − 2x > 0），故 x = 6 舍去，x = 10。此时平行边 32 − 2×10 = 12 m < 18 m，符合条件。",
+    "figSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 150\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Georgia, serif\" font-size=\"11\"><line x1=\"24\" y1=\"28\" x2=\"196\" y2=\"28\" stroke-width=\"5\" stroke-opacity=\".35\"/><text x=\"100\" y=\"20\" fill=\"currentColor\" stroke=\"none\">墙（18 m）</text><rect x=\"60\" y=\"28\" width=\"100\" height=\"66\"/><text x=\"104\" y=\"66\" fill=\"currentColor\" stroke=\"none\">120 m²</text><text x=\"100\" y=\"116\" fill=\"currentColor\" stroke=\"none\">32 − 2x</text><text x=\"18\" y=\"66\" fill=\"currentColor\" stroke=\"none\">x</text><line x1=\"52\" y1=\"28\" x2=\"52\" y2=\"94\"/><line x1=\"48\" y1=\"32\" x2=\"52\" y2=\"28\"/><line x1=\"56\" y1=\"32\" x2=\"52\" y2=\"28\"/><line x1=\"48\" y1=\"90\" x2=\"52\" y2=\"94\"/><line x1=\"56\" y1=\"90\" x2=\"52\" y2=\"94\"/></svg>"
+  },
+  {
+    "chapter": 25,
+    "type": "choice",
+    "level": 4,
+    "stem": "已知 x₁、x₂ 是方程 x² − 3x − 2 = 0 的两个实数根，则 x₁² + x₂² 的值为（ ）",
+    "options": [
+      "5",
+      "9",
+      "13",
+      "17"
+    ],
+    "answer": "C",
+    "explain": "由根与系数的关系：x₁ + x₂ = 3，x₁x₂ = −2。所以 x₁² + x₂² = (x₁ + x₂)² − 2x₁x₂ = 3² − 2×(−2) = 9 + 4 = 13。（应先确认 Δ = (−3)² − 4×1×(−2) = 17 > 0，方程有两个实数根。）"
+  },
+  {
+    "chapter": 26,
+    "type": "choice",
+    "level": 4,
+    "tag": "应用题",
+    "stem": "如图，一座抛物线形拱桥，正常水位时水面宽 8 m，拱顶离水面 4 m。以拱顶为原点、对称轴为 y 轴建立坐标系，当水位上升 1 m 时，水面的宽度为（ ）",
+    "options": [
+      "4 m",
+      "3√3 m",
+      "4√3 m",
+      "8 m"
+    ],
+    "answer": "C",
+    "explain": "取顶点在原点：设 y = ax²，正常水位过点 (4, −4)，得 16a = −4，a = −1/4，所以 y = −x²/4。水位上升 1 m 后水面为 y = −3，代入得 −x²/4 = −3，x² = 12，x = ±2√3，水面宽 2×2√3 = 4√3 m。",
+    "fig": {
+      "fn": "figParabola",
+      "args": [
+        {
+          "a": -0.25,
+          "b": 0,
+          "c": 0
+        }
+      ]
+    }
+  },
+  {
+    "chapter": 26,
+    "type": "choice",
+    "level": 4,
+    "tag": "应用题",
+    "stem": "某商品成本 30 元/件，规定售价不低于 40 元且不高于 60 元。当售价为 40 元时每周可售出 300 件，售价每上涨 1 元，每周少售出 10 件。要使每周利润最大，售价应定为（ ）",
+    "options": [
+      "45 元，最大利润 3750 元",
+      "50 元，最大利润 4000 元",
+      "55 元，最大利润 3750 元",
+      "60 元，最大利润 3000 元"
+    ],
+    "answer": "B",
+    "explain": "设售价为 x 元（40 ≤ x ≤ 60），则每件利润 (x − 30) 元，销量 300 − 10(x − 40) = 700 − 10x 件。每周利润 W = (x − 30)(700 − 10x) = −10x² + 1000x − 21000 = −10(x − 50)² + 4000。因为 40 ≤ 50 ≤ 60，所以 x = 50 时 W 最大，最大利润为 4000 元。"
+  },
+  {
+    "chapter": 27,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "如图，矩形 OABC 的顶点 O 在原点，A 在 x 轴正半轴上，C 在 y 轴正半轴上，OA = 2，OC = 4。反比例函数 y = k/x（x > 0）的图象经过顶点 B，点 D(4, y) 也在图象上，则 k 的值与 △OBD 的面积为（ ）",
+    "options": [
+      "k = 8，面积为 4",
+      "k = 8，面积为 6",
+      "k = 4，面积为 6",
+      "k = 8，面积为 12"
+    ],
+    "answer": "B",
+    "explain": "由 OA = 2、OC = 4 得 B(2, 4)，代入 y = k/x 得 k = 2×4 = 8。点 D 横坐标为 4，则纵坐标 y = 8/4 = 2，即 D(4, 2)。O(0,0)、B(2,4)、D(4,2)，△OBD 的面积 = 1/2|2×2 − 4×4| = 1/2|4 − 16| = 6。",
+    "fig": {
+      "fn": "figHyperbola",
+      "args": [
+        8,
+        {
+          "point": {
+            "x": 4,
+            "y": 2
+          }
+        }
+      ]
+    }
+  },
+  {
+    "chapter": 27,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "如图，一次函数 y = x + 2 的图象与反比例函数 y = k/x 的图象交于点 A(1, a) 和点 B，则点 B 的坐标与 △AOB 的面积为（ ）",
+    "options": [
+      "B(−3, −1)，面积为 4",
+      "B(−1, −3)，面积为 4",
+      "B(−3, −1)，面积为 8",
+      "B(−3, 1)，面积为 4"
+    ],
+    "answer": "A",
+    "explain": "点 A(1, a) 在直线 y = x + 2 上，所以 a = 1 + 2 = 3，A(1, 3)。A 在 y = k/x 上，所以 k = 1×3 = 3，反比例函数为 y = 3/x。联立 x + 2 = 3/x，得 x² + 2x − 3 = 0，即 (x + 3)(x − 1) = 0，x = 1 或 x = −3。x = −3 时 y = −1，所以 B(−3, −1)。△AOB 的面积 = 1/2|x_A·y_B − x_B·y_A| = 1/2|1×(−1) − (−3)×3| = 1/2×8 = 4。",
+    "fig": {
+      "fn": "figHyperbola",
+      "args": [
+        3,
+        {
+          "point": {
+            "x": 1,
+            "y": 3
+          }
+        }
+      ]
+    }
+  },
+  {
+    "chapter": 28,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "如图，在 Rt△ABC 中，∠ACB = 90°，AC = 3，BC = 4。将 △ABC 绕点 C 逆时针旋转 90° 得到 △A′B′C，连接 AA′，则 AA′ 的长为（ ）",
+    "options": [
+      "3",
+      "3√2",
+      "4",
+      "5"
+    ],
+    "answer": "B",
+    "explain": "由旋转的性质得 CA′ = CA = 3，旋转角 ∠ACA′ = 90°。所以 △CAA′ 是等腰直角三角形，AA′ = √(CA² + CA′²) = √(3² + 3²) = 3√2。",
+    "fig": {
+      "fn": "figPointRotation",
+      "args": [
+        {
+          "x": 3,
+          "y": 0,
+          "rx": 0,
+          "ry": 3
+        }
+      ]
+    }
+  },
+  {
+    "chapter": 28,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "如图，正方形 ABCD 的边长为 2，点 E 在边 CD 上，DE = 1。将 △ADE 绕点 A 逆时针旋转 90° 得到 △ABF，连接 EF，则 EF 的长为（ ）",
+    "options": [
+      "√5",
+      "√10",
+      "3",
+      "2√2"
+    ],
+    "answer": "B",
+    "explain": "由旋转的性质得 AE = AF，∠EAF = 90°。在 Rt△ADE 中，AE = √(AD² + DE²) = √(2² + 1²) = √5。所以 △EAF 是等腰直角三角形，EF = √2 · AE = √2 × √5 = √10。",
+    "figSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 150\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Georgia, serif\" font-size=\"11\"><rect x=\"70\" y=\"40\" width=\"60\" height=\"60\"/><text x=\"62\" y=\"36\" fill=\"currentColor\" stroke=\"none\">A</text><text x=\"134\" y=\"36\" fill=\"currentColor\" stroke=\"none\">B</text><text x=\"134\" y=\"114\" fill=\"currentColor\" stroke=\"none\">C</text><text x=\"62\" y=\"114\" fill=\"currentColor\" stroke=\"none\">D</text><line x1=\"70\" y1=\"100\" x2=\"100\" y2=\"100\" stroke-width=\"2\"/><text x=\"96\" y=\"114\" fill=\"currentColor\" stroke=\"none\">E</text><line x1=\"70\" y1=\"40\" x2=\"100\" y2=\"100\"/><line x1=\"130\" y1=\"40\" x2=\"160\" y2=\"30\"/><line x1=\"70\" y1=\"40\" x2=\"160\" y2=\"30\"/><text x=\"156\" y=\"26\" fill=\"currentColor\" stroke=\"none\">F</text><line x1=\"100\" y1=\"100\" x2=\"160\" y2=\"30\"/></svg>"
+  },
+  {
+    "chapter": 29,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "如图，AB 是 ⊙O 的直径，弦 CD ⊥ AB 于点 E，CD = 8，AE = 2，则 ⊙O 的半径为（ ）",
+    "options": [
+      "4",
+      "5",
+      "6",
+      "2√5"
+    ],
+    "answer": "B",
+    "explain": "连接 OC。由垂径定理得 CE = 1/2 CD = 4。设 ⊙O 半径为 r，则 OC = r，OE = OA − AE = r − 2。在 Rt△OCE 中，由勾股定理 r² = 4² + (r − 2)²，即 r² = 16 + r² − 4r + 4，4r = 20，解得 r = 5。",
+    "fig": {
+      "fn": "figCircleChord",
+      "args": [
+        {
+          "r": 5,
+          "chord": 8
+        }
+      ]
+    }
+  },
+  {
+    "chapter": 29,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "如图，点 A、B、C 都在 ⊙O 上，∠BAC = 60°，⊙O 的半径为 4，则弦 BC 的长为（ ）",
+    "options": [
+      "4",
+      "4√3",
+      "8",
+      "8√3"
+    ],
+    "answer": "B",
+    "explain": "同弧所对的圆心角等于圆周角的 2 倍，所以 ∠BOC = 2∠BAC = 120°。过 O 作 OD ⊥ BC 于 D，则 ∠BOD = 60°，BD = OB·sin60° = 4 × √3/2 = 2√3，所以 BC = 2BD = 4√3。",
+    "fig": {
+      "fn": "figInscribedAngle",
+      "args": [
+        {
+          "inscribed": 60
+        }
+      ]
+    }
+  },
+  {
+    "chapter": 30,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "如图，在 Rt△ABC 中，∠C = 90°，AC = 3，BC = 4。以点 C 为圆心、r 为半径作 ⊙C，当 ⊙C 与斜边 AB 相切时，r 的值为（ ）",
+    "options": [
+      "12/5",
+      "3",
+      "4",
+      "5"
+    ],
+    "answer": "A",
+    "explain": "⊙C 与 AB 相切时，圆心 C 到 AB 的距离等于半径 r。由面积法：1/2 × AC × BC = 1/2 × AB × d，且 AB = √(3² + 4²) = 5，所以 d = (3 × 4) / 5 = 12/5，即 r = 12/5。",
+    "fig": {
+      "fn": "figLineCircle",
+      "args": [
+        {
+          "relation": "tangent",
+          "r": 2.4,
+          "d": 2.4
+        }
+      ]
+    }
+  },
+  {
+    "chapter": 30,
+    "type": "choice",
+    "level": 4,
+    "tag": "几何",
+    "stem": "在 Rt△ABC 中，∠C = 90°，AC = 6，BC = 8，则 △ABC 内切圆的半径为（ ）",
+    "options": [
+      "1",
+      "2",
+      "2.5",
+      "3"
+    ],
+    "answer": "B",
+    "explain": "斜边 AB = √(6² + 8²) = 10。直角三角形内切圆半径 r = (a + b − c) / 2 = (6 + 8 − 10) / 2 = 2。（也可由面积法：1/2 × 6 × 8 = 1/2 × r × (6 + 8 + 10)，解得 r = 2。）"
+  }
+]

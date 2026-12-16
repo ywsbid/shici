@@ -1,6 +1,6 @@
 // 英语语法复习 · 九年级上册（人教版 2024）
 // 每个语法点：{ id, title, unit, points: [要点], quiz: [{ stem, options[4], answer, explain }] }
-export const grammarTopics = [
+export const grammarTopicsBase = [
   {
     "id": "g1",
     "title": "现在完成时",
@@ -717,3 +717,13 @@ export const grammarTopics = [
     ]
   }
 ];
+
+
+// 新增语法题（content/grammar-questions.json 生成）：只追加到末尾
+import { grammarExtra, grammarTopicsExtra } from './data-grammar-extra.js';
+export const grammarTopics = grammarTopicsBase.map(t => ({ ...t, quiz: t.quiz.slice() }));
+for (const t of grammarTopicsExtra) grammarTopics.push(t);
+for (const add of grammarExtra) {
+  const topic = grammarTopics.find(t => t.id === add.topicId);
+  if (topic) topic.quiz.push(...add.questions);
+}

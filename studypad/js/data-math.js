@@ -299,7 +299,7 @@ export const mathUnits = [
   }
 ];
 
-export const mathQuiz = [
+export const mathQuizBase = [
   {
     "chapter": 25,
     "title": "一元二次方程",
@@ -2608,3 +2608,16 @@ export const mathQuiz = [
     ]
   }
 ];
+
+
+// 新增题目（content/math-questions.json 生成）：只追加到章节末尾，不改已有顺序与 id
+import { mathQuizExtra } from './data-math-extra.js';
+export const mathQuiz = mathQuizBase.map(c => ({ ...c, questions: c.questions.slice() }));
+for (const add of mathQuizExtra) {
+  let ch = mathQuiz.find(c => c.chapter === add.chapter);
+  if (!ch) {
+    ch = { chapter: add.chapter, title: add.title || `第 ${add.chapter} 章`, questions: [] };
+    mathQuiz.push(ch);
+  }
+  ch.questions.push(...add.questions);
+}

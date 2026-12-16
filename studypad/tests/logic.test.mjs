@@ -15,6 +15,9 @@ const { grammarTopics } = await import('../js/data-grammar.js');
 const { generateMathQuestions, getGenerators } = await import('../js/question-gen.js');
 const figures = await import('../js/figures.js');
 const { analyzeSentence, autoFixSentence, posTip } = await import('../js/sentence-check.js');
+const pron = await import('../js/pron-check.js');
+const contentLib = await import('../scripts/content-lib.mjs');
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/manifest.json'), 'utf8'));
 
 const allWords = units.flatMap(u => u.words);
 const allMath = mathQuiz.flatMap(c => c.questions);
@@ -36,14 +39,14 @@ test('版本号在 main.js / build.gradle / version.json / CHANGELOG 保持一�
   assert.ok(Array.isArray(vj.notes) && vj.notes.length > 0, 'version.json notes');
 });
 
-test('英语词库：9 单元 777 词，id / 英文唯一，字段完整', () => {
-  assert.equal(units.length, 9);
-  assert.equal(allWords.length, 777);
+test('英语词库：单元/词数与 manifest 一致，id / 英文唯一，字段完整', () => {
+  assert.equal(units.length, manifest.english.units);
+  assert.equal(allWords.length, manifest.english.words);
   assert.equal(new Set(allWords.map(w => w.id)).size, allWords.length, 'id 唯一');
   assert.equal(new Set(allWords.map(w => w.en.toLowerCase())).size, allWords.length, '英文唯一');
   const basic = units.find(u => u.unit === 9);
   assert.equal(basic.title, 'Basic Words');
-  assert.equal(basic.words.length, 273);
+  assert.equal(basic.words.length, manifest.english.basicWords);
   for (const w of allWords) {
     assert.ok(w.id && w.en && w.cn, `字段缺失: ${w.id}`);
     assert.ok(w.level === undefined);
@@ -51,10 +54,13 @@ test('英语词库：9 单元 777 词，id / 英文唯一，字段完整', () =>
   for (const w of basic.words) assert.ok(w.ex && w.exCn && w.ph && w.pos, `基础词字段不全: ${w.en}`);
 });
 
-test('数学题库：6 章 196 题，选项/答案/解析/配图合法', () => {
-  assert.equal(mathQuiz.length, 6);
-  assert.equal(allMath.length, 196);
-  assert.deepEqual(mathQuiz.map(c => c.questions.length), [57, 33, 19, 21, 45, 21]);
+test('数学题库：章节/题数与 manifest 一致，选项/答案/解析/配图合法', () => {
+  assert.equal(mathQuiz.length, manifest.math.chapters);
+  assert.equal(allMath.length, manifest.math.questions);
+  assert.deepEqual(
+    Object.fromEntries(mathQuiz.map(c => [String(c.chapter), c.questions.length])),
+    Object.fromEntries(Object.entries(manifest.math.perChapter).map(([k, v]) => [String(k), v]))
+  );
   for (const c of mathQuiz) {
     c.questions.forEach((q, i) => {
       const id = `m${c.chapter}-q${i}`;
@@ -71,22 +77,53 @@ test('数学题库：6 章 196 题，选项/答案/解析/配图合法', () => {
       if (q.fig) assert.ok(q.fig.startsWith('<svg') && q.fig.endsWith('</svg>'), `配图非法 ${id}`);
     });
   }
-  assert.equal(allMath.filter(q => q.fig).length, 87, '带图题数量');
+  assert.equal(allMath.filter(q => q.fig).length, manifest.math.figures, '带图题数量');
 });
 
-test('语法题库：8 个语法点共 56 题，选项/答案合法且题干不重复', () => {
-  assert.equal(grammarTopics.length, 8);
+test('语法题库：数量与 manifest 一致，选项/答案合法且题干不重复', () => {
+  assert.equal(grammarTopics.length, manifest.grammar.topics);
   const qs = grammarTopics.flatMap(t => t.quiz);
-  assert.equal(qs.length, 56);
-  assert.equal(new Set(qs.map(q => q.stem)).size, 56, '题干重复');
+  assert.equal(qs.length, manifest.grammar.questions);
+  assert.equal(new Set(qs.map(q => q.stem)).size, qs.length, '题干重复');
   for (const t of grammarTopics) {
-    assert.equal(t.quiz.length, 7, `${t.id} 题数`);
+    assert.equal(t.quiz.length, manifest.grammar.perTopic[t.id], `${t.id} 题数`);
     for (const q of t.quiz) {
       assert.equal(q.options.length, 4);
       assert.match(q.answer, /^[A-D]$/);
       assert.ok(q.explain);
     }
   }
+});
+
+test('content/*.json 合法，且 extra 数据与 manifest 同步', async () => {
+  const content = contentLib.loadContent();
+  const base = await contentLib.loadBase();
+  const { errors, normalized } = contentLib.validateContent(content, base);
+  assert.deepEqual(errors, [], 'content/*.json 有校验错误');
+  const { files, manifest: expected } = contentLib.generateOutputs(normalized, base);
+  for (const [rel, text] of Object.entries(files)) {
+    const actual = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.equal(actual, text, `${rel} 与 content/*.json 不同步（运行 npm run content:build）`);
+  }
+  const diskManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/manifest.json'), 'utf8'));
+  assert.deepEqual(diskManifest, expected, 'content/manifest.json 与 content/*.json 不同步（运行 npm run content:build）');
+  assert.deepEqual(manifest, expected, 'content/manifest.json 与当前内容不一致');
+});
+
+test('压轴例题：数量与 manifest 一致，字段与配图完整', async () => {
+  const { mathExamples } = await import('../js/data-math-examples-extra.js');
+  assert.equal(mathExamples.length, manifest.examples.total);
+  assert.equal(new Set(mathExamples.map(e => e.id)).size, mathExamples.length, '例题 id 唯一');
+  for (const e of mathExamples) {
+    assert.ok(e.id && e.chapter && e.level && e.stem && e.answer, `例题字段缺失: ${e.id}`);
+    if (e.fig) assert.ok(e.fig.startsWith('<svg') && e.fig.endsWith('</svg>'), `例题配图非法: ${e.id}`);
+  }
+  const a = figures.figParabolaRich({ a: 1, b: -2, c: -3, points: [{ x: 3, y: 0, label: 'A' }], lines: [{ k: 1, m: -3 }] });
+  assert.ok(a.startsWith('<svg') && a.includes('A') && a.includes('顶点'));
+  const b = figures.figHyperbolaRich({ k: 6, lines: [{ k: 1, m: 5 }] });
+  assert.ok(b.startsWith('<svg') && b.includes('<path'));
+  const c = figures.figCustom({ elements: [{ t: 'line', x1: 10, y1: 10, x2: 90, y2: 80 }, { t: 'angle', cx: 50, cy: 50, ax: 90, ay: 50, bx: 50, by: 90, label: '60°' }] });
+  assert.ok(c.includes('60°'));
 });
 
 test('通用题目生成器：14 个数学模板，多 seed 生成合法且不重复', () => {
@@ -139,7 +176,7 @@ test('配图模块：坐标刻度与已知条件标注', () => {
 test('造句分析：关键语法/语义问题优先，参考修改正确', () => {
   const w = (en, pos = '') => ({ en, pos, cn: '' });
   const r1 = analyzeSentence('herself is people', w('herself', 'pron.'), allWords);
-  assert.equal(r1.score, 34);
+  assert.equal(r1.score, 38);
   assert.match(r1.issues[0].title, /反身代词 herself 不能单独作主语/);
   assert.match(r1.issues[1].title, /is people 单复数不一致/);
   assert.ok(r1.issues[0].weight > r1.issues[r1.issues.length - 1].weight);
@@ -167,10 +204,51 @@ test('造句分析：关键语法/语义问题优先，参考修改正确', () =
   for (const [input, expected] of pairs) {
     assert.equal(autoFixSentence(input, w('word'), allWords), expected, input);
   }
+  // 不再判断语义（A is B 不成立），只按语法检查
   const sem = analyzeSentence('My finger is hand.', w('finger'), allWords);
-  assert.ok(sem.issues.some(i => i.category === 'semantic' && /不成立/.test(i.title)));
+  assert.ok(!sem.issues.some(i => i.category === 'semantic'), '不应再报语义问题');
+  assert.ok(sem.issues.some(i => /表语名词缺限定词/.test(i.title)));
+  assert.equal(autoFixSentence('My finger is hand.', w('finger'), allWords), 'My finger is a hand.');
   const there = analyzeSentence('There have a book on the desk.', w('book'), allWords);
   assert.ok(there.issues.some(i => /There have/.test(i.title)));
+
+  // 不认识的词也按单数主语处理；只检查语法
+  const haap = analyzeSentence('haap is know', w('brave', 'adj.'), allWords);
+  assert.ok(haap.issues.some(i => /be 动词多余/.test(i.title)));
+  assert.equal(autoFixSentence('haap is know', w('brave'), allWords), 'Haap knows.');
+  assert.equal(autoFixSentence('haap know', w('brave'), allWords), 'Haap knows.');
+  const shortOk = analyzeSentence('Haap knows.', w('haap'), allWords);
+  assert.equal(shortOk.score, 100, '语法正确的短句不再扣分');
+  assert.ok(!analyzeSentence('Haap knows.', w('haap'), allWords).issues.some(i => i.weight > 0));
+
+  // 加强后的语法规则
+  assert.equal(autoFixSentence('He can plays football.', w('word'), allWords), 'He can play football.');
+  assert.equal(autoFixSentence('There is many books.', w('word'), allWords), 'There are many books.');
+  assert.equal(autoFixSentence('He very happy.', w('word'), allWords), 'He is very happy.');
+  assert.equal(autoFixSentence("She don't like it.", w('word'), allWords), "She doesn't like it.");
+  assert.equal(autoFixSentence('I want a water.', w('word'), allWords), 'I want water.');
+  assert.equal(autoFixSentence('Because it rained, so I stayed home.', w('word'), allWords), 'Because it rained, I stayed home.');
+  assert.ok(analyzeSentence('The boy play football.', w('word'), allWords).issues.some(i => /主谓一致/.test(i.title)));
+  assert.ok(analyzeSentence('Because he was ill, so he stayed home.', w('word'), allWords).issues.some(i => /because 和 so/.test(i.title)));
+});
+
+test('发音跟读：评分、漏读字母、音节与提示', () => {
+  assert.equal(pron.normalizePron('  Apple! '), 'apple');
+  assert.deepEqual(pron.scorePron('apple', ['apple']), { score: 100, matched: true, heard: 'apple', best: 'apple', level: 'great' });
+  const near = pron.scorePron('apple', ['apples']);
+  assert.equal(near.level, 'good');
+  assert.ok(near.score >= 70 && near.score < 100);
+  assert.equal(pron.scorePron('apple', ['an apple please']).score, 95);
+  assert.equal(pron.scorePron('apple', ['banana']).level, 'try');
+  assert.equal(pron.scorePron('apple', []).score, 0);
+  assert.equal(pron.diffLetters('apple', 'aple').missing, 'p');
+  assert.equal(pron.diffLetters('apple', 'apple').missing, '');
+  const sy = pron.syllableHint('/ˌkɑːntrɪˈbjuːʃ(ə)n/');
+  assert.equal(sy.parts.length, 2);
+  assert.match(sy.stress, /第 2 个音节重读/);
+  assert.ok(pron.pronTips('three').some(t => t.includes('th')));
+  assert.ok(pron.pronTips('phone').some(t => t.includes('ph')));
+  assert.ok(pron.scoreLevelLabel('great').includes('很棒'));
 });
 
 test('模块引用与静态文件完整', () => {

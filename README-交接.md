@@ -10,7 +10,8 @@
 | `studypad/` | 前端源码（改这里）：`index.html`、`css/style.css`、`js/main.js`、`js/store.js`、`js/tools.js`、`js/data-part1..4.js`、`js/data-basic.js`、`js/data-math.js`、`js/figures.js`、`js/question-gen.js`、`js/sentence-check.js`、`js/data-grammar.js`、`server.mjs` |
 | `studypad-app/` | Capacitor 6 安卓壳；`www/` 是前端副本，`android/` 是原生工程 |
 | `墨知.apk` | 构建好的安装包（发用户用这个） |
-| `HANDOVER.md` | 详细交接与历次更新记录 |
+| `HANDOVER.md` | 完整交接文档（当前状态、架构、命令、发布、待办；**先读这个**） |
+| `scripts/push-github.py` | GitHub API 推送脚本（直连 git 常超时时使用） |
 | `shici-site/` | 早期下载页（页面里的 `shici.apk` 是旧版，未再维护） |
 
 ## 功能概览
@@ -44,14 +45,14 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 
 注意：
 - 不执行 `cap copy android` 的话 APK 里仍是旧前端。
-- 包名 `com.studypad.app`，版本 `versionName 1.8 / versionCode 9`（见 `android/app/build.gradle`）。
+- 包名 `com.studypad.app`，版本 `versionName 2.0 / versionCode 12`（见 `android/app/build.gradle`）。
 - 用户要求：没说打包就不要打包。
 
 ## 发版 / 检查更新
 
 - 设置 → 关于 → 「检查更新」读取仓库 main 分支的 `version.json`：
   `{ versionCode, versionName, notes[], apkUrl, pageUrl }`。
-- 每次打包后发版：① 改 `android/app/build.gradle` 版本号；② 改 `studypad/js/main.js` 的 `APP_VERSION_NAME/APP_VERSION_CODE` 和 `CHANGELOG`；③ 更新根目录 `version.json` 的版本与说明；④ 把新的 `墨知.apk` 和 `version.json` 推到 GitHub main。
+- 每次打包后发版：① 改 `android/app/build.gradle` 版本号；② 改 `studypad/js/main.js` 的 `APP_VERSION_NAME/APP_VERSION_CODE` 和 `CHANGELOG`；③ 更新根目录 `version.json` 的版本与说明；④ 把新的 `墨知.apk` 和 `version.json` 推到 GitHub main（直连超时时用 `cd ~/workspace && python3 scripts/push-github.py`）。
 - 下载按钮调系统浏览器打开 `apkUrl`，覆盖安装不会丢学习记录。
 - 设置页设置项含“当前版本 / 检查更新 / 更新日志”。
 
@@ -64,5 +65,5 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 
 ## 测试与开发工具
 - 改完代码在 `studypad/` 下跑：`npm test`（单测 + Playwright E2E，约 15 秒）；`npm run check` 语法；`npm run sync` 同步 www 和安卓 assets。
-- 首次在新机器需 `cd studypad && npm install`（只装 `playwright-core`，使用系统 Chrome `/opt/chrome/chrome-linux-arm64/chrome`）。
+- 首次在新机器需 `cd studypad && npm install`（`playwright-core`、`eslint`，使用系统 Chrome `/opt/chrome/chrome-linux-arm64/chrome`）；需要 Node 20+。
 - 详细规范见根目录 `AGENTS.md`。

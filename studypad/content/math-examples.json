@@ -1,0 +1,300 @@
+[
+  {
+    "id": "T01",
+    "source": "2025山东中考(济宁日报典例)",
+    "chapter": "二次函数",
+    "level": "极高",
+    "stem": "y=x(x-a)+(x-a)(x-b)+x(x-b),a≠b。(1)a=0,b=3求对称轴;(2)b=2a,若0≤x≤1时y随x增大而减小、3≤x≤4时增大,求a范围;(3)A(a,y1)B((a+b)/2,y2)C(b,y3)在图像上,是否存在m使y1+m y2+y3=0",
+    "answer": "(1)化简y=3x²-6x,对称轴x=1;(2)y=3x²-6ax+2a²,对称轴x=a,开口向上,故a≥1且a≤3→1≤a≤3;(3)y1=a²-ab,y2=-¼(a-b)²,y3=b²-ab,原式=(a-b)²(1-m/4)=0→m=4",
+    "note": "代数推理/参数",
+    "fig": {
+      "fn": "figParabolaRich",
+      "args": [
+        {
+          "a": 3,
+          "b": -6,
+          "c": 0,
+          "vertex": true,
+          "intercepts": false
+        }
+      ]
+    }
+  },
+  {
+    "id": "T02",
+    "source": "2025广州中考第15题",
+    "chapter": "二次函数",
+    "level": "高",
+    "stem": "抛物线y=x²-6mx+6m²+5m+3的顶点在直线y=x+2上,求m",
+    "answer": "顶点(3m,-3m²+5m+3),代入得3m²-2m-1=0→m=1或m=-1/3",
+    "note": "顶点坐标",
+    "fig": {
+      "fn": "figParabolaRich",
+      "args": [
+        {
+          "a": 1,
+          "b": -6,
+          "c": 14,
+          "vertex": false,
+          "intercepts": false,
+          "lines": [
+            {
+              "k": 1,
+              "m": 2,
+              "label": "y=x+2"
+            }
+          ],
+          "points": [
+            {
+              "x": 3,
+              "y": 5,
+              "label": "顶点"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "T03",
+    "source": "2025广州中考第16题",
+    "chapter": "圆",
+    "level": "极高",
+    "stem": "⊙O半径6,动点P引两条切线PA,PB,PA=x,OP=d;过O作OC∥PA交直线PB于C,OC交⊙O于D,CD=y。求d范围及y关于x的解析式",
+    "answer": "d>6;由OC∥PA得∠OPC=∠POC→PC=OC=6+y,BC=x-6-y;Rt△OBC:(6+y)²=6²+(x-6-y)²→y=(x²-12x+36)/(2x)",
+    "note": "切线长+勾股+函数",
+    "fig": {
+      "fn": "figT03_TangentsCompat",
+      "args": []
+    }
+  },
+  {
+    "id": "T04",
+    "source": "2025广州中考第9题",
+    "chapter": "圆",
+    "level": "高",
+    "stem": "⊙O直径AB=4,C为弧AB中点,D在弧BC上且弧BD=⅓弧BC,P在AB上运动,求△PCD周长最小值",
+    "answer": "作C关于AB对称点C′;∠COD=60°,△COD等边CD=2;CC′为直径→∠CDC′=90°,DC′=2√3;周长=2+PD+C′P≥2+C′D=2+2√3",
+    "note": "对称最短路径",
+    "fig": {
+      "fn": "figT04_DiameterArc",
+      "args": []
+    }
+  },
+  {
+    "id": "T05",
+    "source": "2025北京中考第27题",
+    "chapter": "旋转",
+    "level": "极高",
+    "stem": "△ABC中∠ACB=90°,∠ABC=α,D在射线BC上,AD绕A逆时针旋转180°-2α得AE,EF∥AB交直线BC于F。(1)α=45°且D与C重合,证BF=AC;(2)D,F均在BC延长线上,写出DF与BC数量关系并证",
+    "answer": "(1)略(旋转+平行证等腰);(2)DF=2BC。辅助线:在BC延长线取CM=CB连AM,证△ABE≌△AMD,再由EF∥AB证BF=BE=DM,DF=BM=2BC",
+    "note": "旋转全等/等腰构造(本文件几何大题G7已并入此题)"
+  },
+  {
+    "id": "T06",
+    "source": "2025江西中考第23题",
+    "chapter": "旋转(跨相似)",
+    "level": "极高",
+    "stem": "正方形ABCD对角线交于O,△AOB绕A逆时针旋转α并放大得△AEF,E在OD上、F在BC上。(1)旋转角与放大倍数k;(2)求BF:OE;(3)改菱形∠ABC=60°,比值是否与α有关;(4)∠ABC=β时探究BA,BE,BF关系",
+    "answer": "(1)45°,k=√2;(2)BF:OE=√2;(3)无关,恒为√3;(4)BF=2BE·cos(β/2)-AB",
+    "note": "用到九下相似,综合题(本文件几何大题G8已并入此题)",
+    "fig": {
+      "fn": "figT06_SquareRotate",
+      "args": []
+    }
+  },
+  {
+    "id": "T07",
+    "source": "北京教育考试院·2025北京学考拓展例2",
+    "chapter": "旋转",
+    "level": "极高",
+    "stem": "△ABC中AB=AC,∠B=α,D,E分别为BC,AC中点,M在BD上,EM绕E顺时针旋转2α得EN。(1)证AN=DM;(2)MN交AB于F且MF=NF,求FB:FA",
+    "answer": "(1)△AEN≌△DEM(SAS);(2)FB=3FA(倍长中线/构造平行线,得G为AB中点、F为AG中点)",
+    "note": "旋转全等+中点"
+  },
+  {
+    "id": "T08",
+    "source": "2025北京海淀九上期末第20题",
+    "chapter": "一元二次方程",
+    "level": "高",
+    "stem": "方程x²+(m-3)x+2-m=0。(1)求证总有两个实数根;(2)两根均为非负数,求m范围",
+    "answer": "Δ=(m-1)²≥0;(2)根和=3-m≥0、根积=2-m≥0→m≤2",
+    "note": "判别式+根的符号"
+  },
+  {
+    "id": "T09",
+    "source": "2025北京海淀九上期末第22题",
+    "chapter": "二次函数",
+    "level": "高",
+    "stem": "抛物线y=x²+bx+c过A(3,0),B(0,-3)。(1)求解析式;(2)过A作x轴垂线交直线BC于P,P在A上方,求C横坐标xc范围",
+    "answer": "(1)y=x²-2x-3;(2)直线BC:y=(xc-2)x-3,x=3时yP=3xc-9>0→xc>3",
+    "note": "图像与直线交点",
+    "fig": {
+      "fn": "figParabolaRich",
+      "args": [
+        {
+          "a": 1,
+          "b": -2,
+          "c": -3,
+          "intercepts": false,
+          "lines": [
+            {
+              "k": 1,
+              "m": -3,
+              "label": "直线 BC"
+            }
+          ],
+          "points": [
+            {
+              "x": 3,
+              "y": 0,
+              "label": "A"
+            },
+            {
+              "x": 0,
+              "y": -3,
+              "label": "B"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "T10",
+    "source": "2025北京海淀九上期末第13题",
+    "chapter": "圆",
+    "level": "中高",
+    "stem": "圆形截面半径2米,底部弦AB=2.4米,求最高点C到AB的距离CD",
+    "answer": "弦心距=√(2²-1.2²)=1.6,CD=2+1.6=3.6米",
+    "note": "垂径定理",
+    "fig": {
+      "fn": "figT10_CircularSection",
+      "args": []
+    }
+  },
+  {
+    "id": "T11",
+    "source": "2025北京海淀九上期末第14题",
+    "chapter": "概率",
+    "level": "中高",
+    "stem": "半径1米圆内随机投石子,石子落在圆内图形A内频率稳定0.4,估计P(A)及A面积",
+    "answer": "P≈0.4;圆面积π,故S_A≈0.4π平方米",
+    "note": "频率估计概率",
+    "fig": {
+      "fn": "figProbabilityArea",
+      "args": []
+    }
+  },
+  {
+    "id": "G1",
+    "source": "21cnjy圆切线模板",
+    "chapter": "圆",
+    "level": "高",
+    "figureDesc": "图:等腰△ABC,AB=AC为两腰;以AB为直径画⊙O,交BC于D;过D作DE⊥AC,垂足E在AC延长线上;连OD",
+    "stem": "(1)求证DE是⊙O切线;(2)数值题按课本数据补",
+    "answer": "(1)连OD,OD=OB→∠ODB=∠B;AB=AC→∠B=∠C→OD∥AC;DE⊥AC→DE⊥OD,OD为半径→DE是切线",
+    "fig": {
+      "fn": "figG1_TangentDiameter",
+      "args": []
+    }
+  },
+  {
+    "id": "G2",
+    "source": "2025圆切线证明真题(book118)",
+    "chapter": "圆",
+    "level": "极高",
+    "figureDesc": "图:AB为⊙O直径,C在圆上;CD切⊙O于C;E在AD上,ED⊥AD;F在圆上,CF平分∠ACB;P为△ABC内心",
+    "stem": "(1)证CD=DE;(2)BD=1,CD=√5,求半径r;(3)求PF",
+    "answer": "(1)OA=OC→∠OAC=∠OCA;切线OC⊥CD;ED⊥AD→∠DCE=∠E→CD=DE;(2)Rt△COD:r²+5=(r+1)²→r=2,AB=4;(3)∠ACB=90°,CF平分→∠ACF=45°,AF=BF,等腰Rt△ABF,BF=2√2;内心+等角→PF=BF=2√2",
+    "fig": {
+      "fn": "figG2_TangentIncenter",
+      "args": []
+    }
+  },
+  {
+    "id": "G3",
+    "source": "21cnjy圆垂径模板",
+    "chapter": "圆",
+    "level": "高",
+    "figureDesc": "图:AB为⊙O直径,弦CD⊥AB于E;F为弧BC中点;连AF交CD于G,连CF、DF",
+    "stem": "(1)证∠CFG=∠CGF(或CF=CG);(2)数值题按给定数据用垂径+勾股",
+    "answer": "弧BC中点F→弧BF=弧FC→等弧等角;结合CD⊥AB的垂径性质推角相等;计算先由半径、弦心距、半弦长勾股",
+    "fig": {
+      "fn": "figG3_ChordMidArc",
+      "args": []
+    }
+  },
+  {
+    "id": "G4",
+    "source": "2025旋转真题(学科网61093168)",
+    "chapter": "旋转",
+    "level": "中高",
+    "figureDesc": "图:等腰直角△ABC,AB=CB,∠ABC=90°;△ABC绕A逆时针旋转120°得△AEF;连BE",
+    "stem": "求∠CBE",
+    "answer": "旋转:AE=AB,∠BAE=120°→等腰△ABE底角∠ABE=30°;∠CBE=90°-30°=60°",
+    "fig": {
+      "fn": "figG4_RotateRight",
+      "args": []
+    }
+  },
+  {
+    "id": "G5",
+    "source": "2025坐标旋转真题",
+    "chapter": "旋转",
+    "level": "中",
+    "figureDesc": "图:直角坐标系原点O;点B(8,4)在第一象限;OB绕O逆时针转90°得OB′",
+    "stem": "(1)求B′坐标;(2)点(4,5)同法旋转坐标",
+    "answer": "逆时针90°(x,y)→(-y,x):B′(-4,8);(4,5)→(-5,4);作垂线用△OAB≌△OCB′(AAS)验证",
+    "fig": {
+      "fn": "figPointRotation",
+      "args": [
+        {
+          "x": 8,
+          "y": 4,
+          "rx": -4,
+          "ry": 8
+        }
+      ]
+    }
+  },
+  {
+    "id": "G6",
+    "source": "经典等边内点旋转模型",
+    "chapter": "旋转",
+    "level": "极高",
+    "figureDesc": "图:等边△ABC内一点P;PA=3,PB=4,PC=5;将△ABP绕B顺时针旋转60°得△CBP′,连PP′",
+    "stem": "求∠APB",
+    "answer": "旋转:BP=BP′=4,∠PBP′=60°→△BPP′等边,PP′=4;P′C=PA=3;△PP′C中3²+4²=5²→∠PP′C=90°;∠BP′P=60°→∠BP′C=150°=∠APB",
+    "fig": {
+      "fn": "figG6_EquilateralInner",
+      "args": []
+    }
+  },
+  {
+    "id": "G9",
+    "source": "等边手拉手模型(21cnjy模板7)",
+    "chapter": "旋转",
+    "level": "高",
+    "figureDesc": "图:△ABC与△CDE均为等边三角形,共顶点C;直线AD、BE交于F",
+    "stem": "(1)A,C,E共线时求∠AFB及AD与BE关系;(2)△CDE绕C旋转后结论是否成立;(3)旋转一周求AD取值范围",
+    "answer": "(1)∠AFB=60°,AD=BE;手拉手:△ACD≌△BCE(SAS)→AD=BE,导角得∠AFB=∠ACB=60°;(2)旋转后仍成立;(3)AD介于两半径差与和之间(按给定边长定)",
+    "fig": {
+      "fn": "figHandInHand",
+      "args": []
+    }
+  },
+  {
+    "id": "G10",
+    "source": "2024海南中考抛物线综合",
+    "chapter": "二次函数+圆",
+    "level": "极高",
+    "figureDesc": "图:抛物线过x轴A,B两点,交y轴于C;P为抛物线上动点;过A,O,C三点作圆,交抛物线于E,F",
+    "stem": "(1)求抛物线解析式;(2)求△某四边形面积;(3)求P坐标;(4)判断△OEF形状并说明",
+    "answer": "(4)△OEF为等边三角形。由90°圆周角对直径定圆;取中点R连RO,坐标联立求E,F,勾股证三边相等;前几问用待定系数、铅垂面积法、对称/全等找交点",
+    "fig": {
+      "fn": "figG10_ParabolaCircle",
+      "args": []
+    }
+  }
+]

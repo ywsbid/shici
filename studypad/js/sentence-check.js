@@ -64,6 +64,56 @@ function isVerb(tok, idx) {
   return !!(w && /v\./i.test(w.pos || '')) || COMMON_VERBS.has(t);
 }
 
+// 把动词变形（三单 / 过去式 / ing）还原成原形，找不到返回 ''
+function verbBase(tok, idx) {
+  const t = String(tok || '').toLowerCase();
+  if (!t || isVerb(t, idx)) return isVerb(t, idx) ? t : '';
+  const cands = [];
+  if (/ies$/.test(t)) cands.push(t.slice(0, -3) + 'y');
+  if (/(ses|xes|zes|ches|shes|oes)$/.test(t)) cands.push(t.slice(0, -2));
+  if (/s$/.test(t)) cands.push(t.slice(0, -1));
+  if (/ied$/.test(t)) cands.push(t.slice(0, -3) + 'y');
+  if (/ed$/.test(t)) { cands.push(t.slice(0, -2)); cands.push(t.slice(0, -1)); }
+  if (/ing$/.test(t)) {
+    const stem = t.slice(0, -3);
+    cands.push(stem, stem + 'e');
+    if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) cands.push(stem.slice(0, -1));
+  }
+  for (const c of cands) {
+    if (c && c !== t && isVerb(c, idx)) return c;
+  }
+  return '';
+}
+
+const AUX_NO_BASE = new Set([
+  'can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must',
+  'do', 'does', 'did', "don't", "doesn't", "didn't", "won't", "can't", "couldn't",
+  "shouldn't", "wouldn't", "mustn't",
+]);
+
+function isVerbForm(tok, idx) {
+  const t = String(tok || '').toLowerCase();
+  if (!t) return false;
+  if (BE_VERBS.has(t) || MODALS.has(t)) return true;
+  if (isVerb(t, idx)) return true;
+  return !!verbBase(t, idx);
+}
+
+// 判断是否单数主语（含不认识但看起来像主语的词，按单数处理）
+function isSingularSubject(tok, idx) {
+  const t = String(tok || '').toLowerCase();
+  if (!t || t.length < 2) return false;
+  if (['i', 'you', 'we', 'they', 'people', 'police', 'cattle'].includes(t)) return false;
+  if (MODALS.has(t) || BE_VERBS.has(t) || DETS.has(t) || PREPOSITIONS.has(t)) return false;
+  if (/n't$/.test(t)) return false;
+  if (isPluralSubject(t, idx)) return false;
+  if (['he', 'she', 'it', 'this', 'that'].includes(t)) return true;
+  if (isNoun(t, idx)) return true;
+  if (isVerb(t, idx)) return false;
+  if (/^[a-z][a-z'\-]*$/.test(t)) return true;
+  return false;
+}
+
 function pluralOf(w) {
   const t = String(w || '').toLowerCase();
   if (IRREGULAR_PLURAL[t]) return IRREGULAR_PLURAL[t];
@@ -143,9 +193,11 @@ export function analyzeSentence(sentence, word, words = []) {
   const ts = tokenize(s);
   const wordCount = tokens.length;
   const issues = [];
+  let missingBeFound = false;
   const add = (level, category, title, detail, weight) => {
     if (issues.some(x => x.title === title && x.detail === detail)) return;
-    issues.push({ level, category, categoryLabel: CAT_LABEL[category] || '', title, detail, weight: weight || (level === 'error' ? 18 : 6) });
+    const w = weight === undefined ? (level === 'error' ? 18 : 6) : weight;
+    issues.push({ level, category, categoryLabel: CAT_LABEL[category] || '', title, detail, weight: w });
   };
 
   const forms = [];
@@ -194,26 +246,27 @@ export function analyzeSentence(sentence, word, words = []) {
 
   // 3. 反身代词作为目标词时的用法提示（如 herself 作宾语是正确用法，不报错）
 
-  // 4. 主谓一致
+  // 4. 主谓一致（be 动词 + 三单；不认识的词按单数主语处理）
   ts.forEach((t, i) => {
     const next = ts[i + 1];
     if (!next) return;
-    const be = next.low;
-    if (['is', 'was', 'am'].includes(be)) {
-      if (t.low === 'i') {
-        if (be === 'is' || be === 'are') add('error', 'grammar', `主谓一致：I ${next.raw}`, `主语 I 后面的 be 动词用 am（过去式用 was），不用 ${next.raw}。`, 20);
-      } else if (isPluralSubject(t.low, idx)) {
-        const right = be === 'was' ? 'were' : 'are';
-        add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是复数，be 动词要用 ${right}，不用 ${next.raw}。`, 22);
+    const low = t.low, nx = next.low;
+    if (MODALS.has(low) || BE_VERBS.has(low) || PREPOSITIONS.has(low) || DETS.has(low) || /n't$/.test(low)) return;
+    if (['is', 'are', 'am', 'was', 'were'].includes(nx)) {
+      if (low === 'i') {
+        const right = nx === 'was' ? 'was' : 'am';
+        if (nx !== right) add('error', 'grammar', `主谓一致：I ${next.raw}`, `主语 I 后面的 be 动词用 ${right}，不用 ${next.raw}。`, 20);
+      } else if (isPluralSubject(low, idx)) {
+        const right = (nx === 'was' || nx === 'were') ? 'were' : 'are';
+        if (nx !== right) add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是复数，be 动词要用 ${right}，不用 ${next.raw}。`, 22);
+      } else if (isSingularSubject(low, idx)) {
+        const right = (nx === 'was' || nx === 'were') ? 'was' : 'is';
+        if (nx !== right) add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，be 动词要用 ${right}，不用 ${next.raw}。`, 20);
       }
-    }
-    if (['he', 'she', 'it'].includes(t.low)) {
-      if (['are', 'were', 'am'].includes(be)) {
-        const right = be === 'were' ? 'was' : 'is';
-        add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `第三人称单数 ${t.raw} 后面的 be 动词要用 ${right}，不用 ${next.raw}。`, 20);
-      } else if (!BE_VERBS.has(be) && !MODALS.has(be) && isVerb(be, idx) && !/(s|ed|ing)$/.test(be)) {
-        add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语是第三人称单数 ${t.raw}，动词要用三单形式 ${thirdPerson(be)}。`, 20);
-      }
+    } else if (nx === "don't" && isSingularSubject(low, idx)) {
+      add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，否定要用 doesn't，不用 don't。`, 20);
+    } else if (!BE_VERBS.has(nx) && !MODALS.has(nx) && isVerb(nx, idx) && !/(s|ed|ing)$/.test(nx) && isSingularSubject(low, idx)) {
+      add('error', 'grammar', `主谓一致：${t.raw} ${next.raw}`, `主语 ${t.raw} 是第三人称单数，动词要用三单形式 ${thirdPerson(nx)}，不用 ${next.raw}。`, 20);
     }
   });
 
@@ -264,11 +317,14 @@ export function analyzeSentence(sentence, word, words = []) {
     const v = next.low;
     if (BE_VERBS.has(v) || MODALS.has(v)) return;
     if (BARE_VERB_AFTER_BE.has(v)) {
-      add('error', 'grammar', `be 动词多余：${t.raw} ${next.raw}`, `「${next.raw}」本身是实义动词，前面不需要 be 动词，直接用 ${next.raw}（主语是第三人称单数时用三单形式）。`, 16);
+      const subj = ts[i - 1];
+      const needS = subj && isSingularSubject(subj.low, idx) && !isPluralSubject(subj.low, idx);
+      const verbTip = needS ? `主语 ${subj.raw} 是第三人称单数，直接用 ${thirdPerson(v)}。` : `直接用 ${next.raw}（主语是第三人称单数时用三单形式）。`;
+      add('error', 'grammar', `be 动词多余：${t.raw} ${next.raw}`, `「${next.raw}」本身是实义动词，前面不需要 be 动词，${verbTip}`, 16);
       return;
     }
-    if (isVerb(v, idx) && !/(ing|ed)$/.test(v)) {
-      add('error', 'grammar', `be 动词用法：${t.raw} ${next.raw}`, `be 动词后不能直接接动词原形 ${next.raw}，应用进行时（${ingOf(v)}）或被动语态（过去分词）。`, 16);
+    if ((isVerb(v, idx) || verbBase(v, idx)) && !/(ing|ed)$/.test(v)) {
+      add('error', 'grammar', `be 动词用法：${t.raw} ${next.raw}`, `be 动词后不能直接接动词 ${next.raw}，应用进行时（${ingOf(verbBase(v, idx) || v)}）或被动语态，或去掉 be 动词。`, 16);
     }
   });
 
@@ -318,20 +374,67 @@ export function analyzeSentence(sentence, word, words = []) {
     if (!plural && !art && !UNCOUNTABLE.has(v)) {
       add('warn', 'grammar', `表语名词缺限定词：${t.raw} ${pred.raw}`, `be 动词后接可数名词单数时，前面要加 a/an/the，或改用复数 ${pluralOf(v)}。`, 10);
     }
-    if (plural || art || UNCOUNTABLE.has(v)) return;
-    // A is B 语义检查（带冠词/限定词的合理表达不误判）
-    let si = i - 1;
-    if (si < 0) return;
-    let subj = ts[si];
-    if (DETS.has(subj.low) || subj.low === 'i') { si--; if (si < 0) return; subj = ts[si]; }
-    if (!subj || subj.low === v || !isNoun(subj.low, idx)) return;
-    const det = si > 0 && DETS.has(ts[si - 1].low) ? ts[si - 1].low : '';
-    const sg = singularForm(v);
-    const suggest = det === 'my' ? `My ${subj.low} is part of my ${sg}.`
-      : det === 'our' ? `Our ${subj.low} is part of our ${sg}.`
-      : `A ${subj.low} is part of a ${sg}.`;
-    add('error', 'semantic', `语义：${subj.raw} is ${pred.raw} 不成立`, `「${subj.raw}」和「${pred.raw}」不是同一种事物，不能直接说 ${subj.raw} is ${pred.raw}。想表达所属关系可以写：${suggest}`, 18);
   });
+
+  // 13b. a/an + 不可数名词
+  const uncRe = /\b(a|an)\s+([A-Za-z]+)\b/g;
+  while ((m = uncRe.exec(s))) {
+    if (UNCOUNTABLE.has(m[2].toLowerCase())) {
+      add('warn', 'grammar', `不可数名词前不用 ${m[1]}：${m[1]} ${m[2]}`, `「${m[2]}」是不可数名词，前面不加 a/an，直接用 ${m[2]}。`, 8);
+    }
+  }
+
+  // 13c. 情态动词 / 助动词 + 动词必须用原形
+  ts.forEach((t, i) => {
+    if (!AUX_NO_BASE.has(t.low)) return;
+    const next = ts[i + 1];
+    if (!next) return;
+    if (BE_VERBS.has(next.low) || MODALS.has(next.low)) return;
+    const base = verbBase(next.low, idx);
+    if (base && base !== next.low) {
+      add('error', 'grammar', `动词原形：${t.raw} ${next.raw}`, `「${t.raw}」后面要接动词原形 ${base}，不用 ${next.raw}。`, 16);
+    }
+  });
+
+  // 13d. There is/are 与后面的名词单复数一致
+  ts.forEach((t, i) => {
+    if (t.low !== 'there') return;
+    const be = ts[i + 1];
+    if (!be || !['is', 'are', 'was', 'were'].includes(be.low)) return;
+    let j = i + 2;
+    if (ts[j] && (DETS.has(ts[j].low) || ts[j].low === 'many' || ts[j].low === 'some' || /^(two|three|four|five|six|seven|eight|nine|ten|several|few)$/.test(ts[j].low))) j++;
+    const noun = ts[j];
+    if (!noun) return;
+    const plural = isPluralNoun(noun.low, idx) || !!IRREGULAR_PLURAL_SINGULAR[noun.low];
+    const singular = !plural && isNoun(noun.low, idx) && !UNCOUNTABLE.has(noun.low);
+    if (plural && (be.low === 'is' || be.low === 'was')) {
+      add('error', 'grammar', `There ${be.raw} ${noun.raw} 单复数不一致`, `后面是复数名词 ${noun.raw}，要用 There ${be.low === 'was' ? 'were' : 'are'} ${noun.raw}。`, 14);
+    } else if (singular && (be.low === 'are' || be.low === 'were')) {
+      add('error', 'grammar', `There ${be.raw} ${noun.raw} 单复数不一致`, `后面是单数名词 ${noun.raw}，要用 There ${be.low === 'were' ? 'was' : 'is'} ${noun.raw}。`, 14);
+    }
+  });
+
+  // 13e. 人称代词 + very + 形容词：缺 be 动词（He very happy）
+  ts.forEach((t, i) => {
+    if (!['he', 'she', 'it', 'i', 'we', 'they', 'you'].includes(t.low)) return;
+    const v2 = ts[i + 1];
+    if (!v2 || v2.low !== 'very') return;
+    const adj = ts[i + 2];
+    if (!adj || ['much', 'well'].includes(adj.low)) return;
+    if (isVerbForm(adj.low, idx)) return;
+    if (BE_VERBS.has(v2.low) || MODALS.has(v2.low)) return;
+    const be = t.low === 'i' ? 'am' : ['he', 'she', 'it'].includes(t.low) ? 'is' : 'are';
+    missingBeFound = true;
+    add('error', 'grammar', `缺少 be 动词：${t.raw} very ${adj.raw}`, `「${adj.raw}」不是动词，中间需要 be 动词：${t.raw} ${be} very ${adj.raw}。`, 14);
+  });
+
+  // 13f. because 与 so / although 与 but 不能同时用
+  if (/\bbecause\b[^.!?]*\bso\b/i.test(s)) {
+    add('error', 'grammar', 'because 和 so 不能同时用', '中文“因为……所以……”在英语里只用一个：保留 because 就去掉 so，或保留 so 就去掉 because。', 12);
+  }
+  if (/\b(although|though)\b[^.!?]*\bbut\b/i.test(s)) {
+    add('error', 'grammar', 'although 和 but 不能同时用', '中文“虽然……但是……”在英语里只用一个连词。', 12);
+  }
 
   // 14. one of + 复数
   const oneOf = s.match(/\bone of\s+(my|the|our|his|her|their|these|those)?\s*([a-z]+)/i);
@@ -351,8 +454,8 @@ export function analyzeSentence(sentence, word, words = []) {
   }
 
   // 16. 句子长度与格式
-  if (wordCount < 3) add('error', 'structure', '句子太短', `只有 ${wordCount} 个词，至少写 3 个词，把意思表达完整。`, 8);
-  else if (wordCount === 3) add('warn', 'structure', '内容偏短', `只有 3 个词，可以补充时间、地点、原因等信息，让句子更完整。`, 4);
+  if (wordCount < 3) add('warn', 'structure', '句子太短', `只有 ${wordCount} 个词，句子偏短；语法没问题的话不影响得分。`, 0);
+  else if (wordCount === 3) add('warn', 'structure', '内容偏短', `只有 3 个词，可以补充时间、地点、原因等信息，让句子更完整（不扣分）。`, 0);
   if (!/^[A-Z"']/.test(s)) add('warn', 'mechanics', '句首没有大写', '英文句子第一个单词的首字母要大写。', 6);
   if (!/[.!?]$/.test(s)) add('warn', 'mechanics', '句末缺少标点', '根据语气在句末加上 .（陈述句）、?（疑问句）或 !（感叹句）。', 6);
   if (/[\u4e00-\u9fa5]/.test(s)) add('warn', 'mechanics', '句子里有中文字符', '英文造句请全部用英文写。', 4);
@@ -362,8 +465,8 @@ export function analyzeSentence(sentence, word, words = []) {
   if (/(^|\s)(\w+)\s+\2(\s|$)/i.test(s)) add('warn', 'mechanics', '有重复的单词', '相邻两个词一样，检查是不是写重了。', 3);
 
   // 17. 缺少谓语动词
-  const hasPredicate = tokens.some(t => BE_VERBS.has(t) || MODALS.has(t) || isVerb(t, idx) || /ed$/.test(t) || /ing$/.test(t));
-  if (!hasPredicate) add('error', 'structure', '句子缺少谓语动词', '完整的英语句子需要有谓语动词，如 is / are / like / study 等。', 18);
+  const hasPredicate = tokens.some(t => BE_VERBS.has(t) || MODALS.has(t) || isVerbForm(t, idx) || /ed$/.test(t) || /ing$/.test(t));
+  if (!hasPredicate && !missingBeFound) add('error', 'structure', '句子缺少谓语动词', '完整的英语句子需要有谓语动词，如 is / are / like / study 等。', 18);
 
   issues.sort((a, b) => b.weight - a.weight);
   let score = 100;
@@ -385,6 +488,41 @@ export function analyzeSentence(sentence, word, words = []) {
   else if (/\b(was|were)\b/i.test(s) || /\b[a-z]+ed\b/i.test(s)) tense = '一般过去时';
 
   return { score, wordCount, issues, posTokens, structure: { type, tense }, hasTarget };
+}
+
+// 找出单数主语 + 动词原形 / don't 的相邻词并修正（含不认识的词当主语）
+function fixSubjectVerb(t, idx) {
+  const re = /[A-Za-z]+(?:['’][A-Za-z]+)?/g;
+  const toks = [];
+  let m;
+  while ((m = re.exec(t))) toks.push({ raw: m[0], low: m[0].toLowerCase().replace('’', "'"), index: m.index });
+  const edits = [];
+  for (let i = 0; i < toks.length - 1; i++) {
+    const cur = toks[i], nxt = toks[i + 1];
+    const between = t.slice(cur.index + cur.raw.length, nxt.index);
+    if (!/^\s+$/.test(between)) continue;
+    if (MODALS.has(cur.low) || BE_VERBS.has(cur.low) || DETS.has(cur.low) || PREPOSITIONS.has(cur.low) || /n't$/.test(cur.low)) continue;
+    const prev = toks[i - 1];
+    if (prev) {
+      const prevBetween = t.slice(prev.index + prev.raw.length, cur.index);
+      if (/^\s+$/.test(prevBetween)) {
+        const pl = prev.low;
+        if (MODALS.has(pl) || BE_VERBS.has(pl) || PREPOSITIONS.has(pl) || /n't$/.test(pl)) continue;
+      }
+    }
+    if (!isSingularSubject(cur.low, idx)) continue;
+    let newNext = null;
+    if (nxt.low === "don't") newNext = "doesn't";
+    else if (isVerb(nxt.low, idx) && !/(s|ed|ing)$/.test(nxt.low) && !BE_VERBS.has(nxt.low) && !MODALS.has(nxt.low)) {
+      newNext = thirdPerson(nxt.low);
+    }
+    if (newNext) edits.push([cur.index, nxt.index + nxt.raw.length, `${cur.raw} ${newNext}`]);
+  }
+  for (let k = edits.length - 1; k >= 0; k--) {
+    const [a, b, repl] = edits[k];
+    t = t.slice(0, a) + repl + t.slice(b);
+  }
+  return t;
 }
 
 export function autoFixSentence(sentence, word, words = []) {
@@ -441,6 +579,37 @@ export function autoFixSentence(sentence, word, words = []) {
   t = t.replace(/\b(is|was)\s+(people|children|men|women|feet|teeth|mice|geese)\b/gi, (m, be, noun) => `${be} ${IRREGULAR_PLURAL_SINGULAR[noun.toLowerCase()]}`);
   // be + agree/know 等多余 be 动词
   t = t.replace(/\b(am|is|are|was|were)\s+(agree|disagree|know|understand|believe|want|need|like|love|hope|wish|think|feel)\b/gi, (m, be, v) => v);
+  // be + 三单形式动词 → 去掉 be（is plays → plays）
+  t = t.replace(/\b(am|is|are|was|were)\s+([A-Za-z]+)\b/gi, (m, be, v) => {
+    const lv = v.toLowerCase();
+    if (/(ing|ed)$/.test(lv)) return m;
+    const base = verbBase(lv, idx);
+    return base && base !== lv ? v : m;
+  });
+  // 情态动词 / 助动词后面的动词用原形
+  t = t.replace(/\b(can|could|will|would|shall|should|may|might|must|do|does|did|don't|doesn't|didn't|won't|can't|couldn't|shouldn't|wouldn't|mustn't)\s+([A-Za-z]+)\b/gi, (m, aux, v) => {
+    const lv = v.toLowerCase();
+    const base = verbBase(lv, idx);
+    return base && base !== lv ? `${aux} ${base}` : m;
+  });
+  // There is/are 与后面名词一致
+  t = t.replace(/\bthere\s+(is|are|was|were)\s+(many|some|two|three|four|five|six|seven|eight|nine|ten|several|few)\b/gi, (m, be, q) => `there ${/was|were/i.test(be) ? 'were' : 'are'} ${q}`);
+  t = t.replace(/\bthere\s+(is|are|was|were)\s+([A-Za-z]+)\b/gi, (m, be, noun) => {
+    const nl = noun.toLowerCase();
+    const past = /was|were/i.test(be);
+    if (isPluralNoun(nl, idx) || IRREGULAR_PLURAL_SINGULAR[nl]) return `there ${past ? 'were' : 'are'} ${noun}`;
+    if (isNoun(nl, idx) && !UNCOUNTABLE.has(nl) && !isPluralNoun(nl, idx)) return `there ${past ? 'was' : 'is'} ${noun}`;
+    return m;
+  });
+  // 人称代词 + very + 形容词：补 be 动词
+  t = t.replace(/\b(he|she|it|i|we|they|you)\s+very\b(?!\s+(?:much|well)\b)/gi, (m, p) => {
+    const pl = p.toLowerCase();
+    const be = pl === 'i' ? 'am' : ['he', 'she', 'it'].includes(pl) ? 'is' : 'are';
+    return `${p} ${be} very`;
+  });
+  // because ... so / although ... but 只保留一个连词
+  t = t.replace(/\b(because)\b([^.!?]*?)\bso\b\s*/gi, '$1$2');
+  t = t.replace(/\b(although|though)\b([^.!?]*?)\bbut\b\s*/gi, '$1$2');
   // There have/has → There is/are
   t = t.replace(/\bthere\s+(have|has)\s+(a|an|one|the|my|his|her|its|our|their)\b/gi, 'there is $2');
   t = t.replace(/\bthere\s+(have|has)\b/gi, 'there are');
@@ -463,6 +632,8 @@ export function autoFixSentence(sentence, word, words = []) {
   const uc = /^(university|useful|united|european|one|once|uniform)/i;
   t = t.replace(/\ba\s+([aeiou][a-z]*)\b/gi, (m, n) => (hv.test(n) ? m : `an ${n}`));
   t = t.replace(/\ban\s+([b-df-hj-np-tv-z][a-z]*)\b/gi, (m, n) => (uc.test(n) ? m : `a ${n}`));
+  // 不可数名词前去掉 a/an
+  t = t.replace(/\b(a|an)\s+([A-Za-z]+)\b/gi, (m, art, n) => (UNCOUNTABLE.has(n.toLowerCase()) ? n : m));
   // 常见搭配
   t = t.replace(/\bvery\s+(like|likes|love|loves)\s+([a-z]+)/gi, (m, v, obj) => `${thirdPerson ? v : v} ${obj} very much`);
   t = t.replace(/\b(open|close)\s+the\s+(light|lights|tv|computer)\b/gi, (m, v, o) => `${v.toLowerCase() === 'open' ? 'turn on' : 'turn off'} the ${o}`);
@@ -479,6 +650,18 @@ export function autoFixSentence(sentence, word, words = []) {
     if (/s$/.test(n) || isPluralNoun(n, idx) || !isNoun(n, idx) || UNCOUNTABLE.has(n.toLowerCase())) return m;
     return `${num} ${pluralOf(n)}`;
   });
+  // be + 可数名词单数补冠词（finger is hand → finger is a hand）
+  t = t.replace(/\b(is|are|am|was|were)\s+([A-Za-z]+)\b/gi, (m, be, noun) => {
+    const nl = noun.toLowerCase();
+    if (BE_VERBS.has(nl) || MODALS.has(nl) || DETS.has(nl)) return m;
+    if (isNoun(nl, idx) && !isPluralNoun(nl, idx) && !IRREGULAR_PLURAL_SINGULAR[nl] && !UNCOUNTABLE.has(nl)) {
+      return `${be} ${/^[aeiou]/.test(nl) ? 'an' : 'a'} ${noun}`;
+    }
+    return m;
+  });
+  // 通用主谓一致：单数主语 + 动词原形 → 三单；单数主语 + don't → doesn't
+  t = fixSubjectVerb(t, idx);
+  t = t.replace(/\s{2,}/g, ' ').replace(/\s+([,.;!?])/g, '$1').trim();
   t = t.charAt(0).toUpperCase() + t.slice(1);
   if (!/[.!?]$/.test(t)) t += '.';
   return t;

@@ -10,21 +10,27 @@
   - `js/sentence-check.js`：英语造句分析引擎（纯函数，可单测）
   - `js/question-gen.js`：通用题目生成器（按学科注册模板，14 个数学模板）
   - `js/figures.js`：SVG 配图模块（坐标刻度、圆、抛物线等）
-  - `js/data-part1..4.js`、`data-basic.js`、`data-math.js`、`data-grammar.js`：题库数据
-  - `tests/logic.test.mjs`（单测）、`tests/e2e.mjs`（Playwright 无头回归）、`scripts/sync.mjs`
+  - `js/data-part1..4.js`、`data-basic.js`、`data-math.js`、`data-grammar.js`：原有题库数据（**不要直接往里加新题**）
+  - `js/data-math-extra.js`、`data-grammar-extra.js`、`data-words-extra.js`：由 `content/*.json` 自动生成，勿手改
+  - `content/`：加题入口（`math-questions.json` / `grammar-questions.json` / `words.json`、`manifest.json`、`README.md` 格式说明）
+  - `tests/logic.test.mjs`（单测）、`tests/e2e.mjs`（Playwright 无头回归）、`scripts/sync.mjs`、`scripts/build-content.mjs`（内容构建）
+  - `scripts/content-lib.mjs`：内容校验与 extra 生成逻辑
 - `studypad-app/`：安卓壳（`www/`、`android/` 均由脚本同步，不手改）
 - `version.json`：App 内「检查更新」读取的清单（在仓库根目录）
 - `HANDOVER.md` / `README-交接.md`：详细交接
 
 ## 开发命令（在 `~/workspace/studypad` 下）
+- 环境：Node 20+（当前 v20.20.2）、Python 3.12 + Pillow、ImageMagick、jq、gh 已装。
 - 起本地服务：`node server.mjs`（http://localhost:5180）
-- 改完代码**必须**跑：`npm test`（顺序：数据/逻辑单测 → Playwright 无头 E2E，约 15 秒）
-  - 只跑单测：`npm run test:unit`；只跑 E2E：`npm run test:e2e`
-  - 语法检查：`npm run check`
+- 默认**不要**在每次改完代码后跑测试（用户嫌慢又费钱）：写完直接汇报即可；只有用户明确要求验证，或打包 / 发布前，才跑 `npm test`。
+  - `npm test` 顺序：语法检查 → ESLint → 单测 → Playwright 无头 E2E；按需单跑：`npm run test:unit` / `npm run test:e2e` / `npm run check` / `npm run lint`
+- 图像处理工具：`convert`（ImageMagick）、`python3 -c "from PIL import Image"`。
 - 同步到安卓工程（不打包）：`npm run sync`
+- **加题 / 加词**：改 `content/*.json`（格式见 `studypad/content/README.md`）→ `npm run content:build` → `npm test`；`npm run content:check` 只校验不写。不要直接改 `js/data-*.js`。
 
 ## 数据 / 逻辑不变量
-- 英语词库 id 为 `u{unit}-{index}`，数学题 id 为 `m{chapter}-q{index}`（按索引）：**只能追加到末尾，不要调整已有顺序**；否则用户进度错位。
+- 英语词库 id 为 `u{unit}-{index}`，数学题 id 为 `m{chapter}-q{index}`（按索引）：**只能追加到末尾，不要调整已有顺序**；否则用户进度错位。新题一律走 `content/*.json` + `npm run content:build`，脚本只会追加。
+- 题库总数写死在 `content/manifest.json`（由 content:build 生成），单测用它核对，改 JSON 后忘了 build 会挂。
 - `studypad.libid` 保持 `renjiao-9a-2024-v1`，改了会清空用户数据。
 - `APP_VERSION_NAME/CODE`（main.js）、`build.gradle`、`version.json`、`CHANGELOG` 首条必须一致（单测会检查）。
 - 数学题库不能混入物理/化学等跨学科内容；自编题答案必须正确。
@@ -38,7 +44,7 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64 ANDROID_HOME=/root/android/s
 ./android/gradlew -p android assembleDebug -x lint --console=plain
 cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 ```
-- 发版时同步改 `version.json` 的 versionCode/versionName/notes，并推 GitHub `main`（直连 github 常超时，可用 GitHub API：blobs → trees(base_tree) → commits → PATCH ref）。
+- 发版时同步改 `version.json` 的 versionCode/versionName/notes，并推 GitHub `main`（直连 github 常超时，本地提交后运行 `python3 ~/workspace/scripts/push-github.py`，走 API blobs → trees(base_tree) → commits → PATCH ref）。
 - 没说打包就不要打包；小改动攒着。
 
 ## 交互 / 风格约定
@@ -54,4 +60,4 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 - 容器直连 github.com 不稳；api.github.com 可用。
 - PRoot 下本地 server 进程可能被杀，用 `node server.mjs` 重新起。
 - 无头 Chrome：`/opt/chrome/chrome-linux-arm64/chrome`（E2E 已配置）。
-- 更多细节与历史记录看 `HANDOVER.md`（新会话先读文末交接更新）和项目记忆 `shici-project`。
+- 新会话先读 `HANDOVER.md`（完整交接）和项目记忆 `shici-project`；历史版本看 `git log`。

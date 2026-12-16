@@ -346,8 +346,6 @@ export function mountTools(api) {
       if (!sentence) { toast('先写一个英文句子吧'); return; }
       const res = analyzeSentence(sentence, currentWord, getWords());
       const tint = res.score >= 80 ? 'good' : res.score >= 50 ? 'mid' : 'low';
-      const errors = res.issues.filter(i => i.level === 'error');
-      const warns = res.issues.filter(i => i.level === 'warn');
       const issueHtml = res.issues.length
         ? res.issues.map(it => `
           <div class="sentence-check ${it.level === 'error' ? 'bad' : 'warn'}">
