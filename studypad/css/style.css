@@ -1523,8 +1523,12 @@ button.stats-link:active { opacity: .92; }
 }
 .graph-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .graph-empty {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  color: var(--ink-3); font-size: 13px; pointer-events: none;
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 9px 14px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+  color: var(--ink-2); font-size: 12.5px; pointer-events: none;
+  white-space: nowrap; z-index: 2;
 }
 #graphStatus { margin-top: 10px; text-align: center; }
 .tool-mark { font-family: var(--serif); font-size: 17px; font-weight: 600; }
@@ -3280,8 +3284,8 @@ html[data-mode="dark"] .pron-feedback.bad { background: #3A2624; border-color: #
 .pron-heard, .pron-hint-line { margin-top: 8px; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
 .pron-hint-line b { color: var(--ink); font-weight: 600; margin-right: 4px; }
 .pron-err { font-size: 13px; line-height: 1.6; color: var(--ink); }
-.pron-fb-actions { display: flex; gap: 10px; margin-top: 12px; }
-.pron-fb-actions .btn { height: 42px; font-size: 13.5px; }
+.pron-fb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pron-fb-actions .btn { flex: 1 1 90px; height: 42px; font-size: 13.5px; padding: 0 8px; }
 .pron-hint { margin-top: 14px; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--line-strong); background: var(--surface); }
 .pron-hint-title { font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 2px; }
 .pron-tips { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
@@ -3944,3 +3948,87 @@ html[data-mode="dark"] .cr-err { background: #3A2624 !important; border-color: #
 .chem-point-body { padding: 0 14px 12px 44px; font-size: 12.5px; line-height: 1.8; color: var(--ink-2); word-break: break-word; overflow-wrap: anywhere; }
 .chem-point-no { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 600; display: grid; place-items: center; margin-top: 1px; }
 .chem-hint-line { margin-top: 8px; text-align: center; }
+
+
+/* 学习报告：4 项统计、近 7 天标题换行、语法题目列表 */
+.stats.stats-4 { grid-template-columns: repeat(4, 1fr); }
+.stats-4 .stat { padding: 11px 5px 10px; }
+.stats-4 .num { font-size: 19px; }
+.stats-4 .lbl { font-size: 10.5px; white-space: nowrap; }
+.week-heading { margin: 22px 2px 8px; }
+.week-heading h2 { margin: 0; font-family: var(--serif); font-size: 15px; font-weight: 700; color: var(--ink); }
+.week-today { margin-top: 3px; line-height: 1.6; }
+.grammar-q-row { align-items: flex-start; }
+.grammar-q-row .name { white-space: normal; line-height: 1.5; font-size: 13px; }
+
+/* 化学科目页增强：头部图标、四宫格快捷功能、方程式列表 */
+.chem-head-row { display: flex; align-items: center; gap: 10px; }
+.chem-head-ico {
+  flex: 0 0 auto; width: 38px; height: 38px; border-radius: 11px;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.chem-head-ico svg { width: 20px; height: 20px; }
+.chem-main-btn { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.chem-main-btn svg { width: 16px; height: 16px; }
+.chem-action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.chem-action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  color: var(--ink);
+}
+.chem-action-card:active { background: var(--surface-2); }
+.chem-ai-ico {
+  width: 28px; height: 28px; border-radius: 8px;
+  display: grid; place-items: center;
+  background: var(--surface-2); color: var(--accent);
+  margin-bottom: 3px;
+}
+.chem-ai-ico svg { width: 16px; height: 16px; }
+.chem-action-card b { font-size: 13px; font-weight: 600; }
+.chem-action-card small { font-size: 10.5px; color: var(--ink-3); }
+.chem-tabs { grid-template-columns: repeat(3, 1fr); }
+.chem-eq-tip { margin: 2px 2px 10px; line-height: 1.6; }
+.chem-eq-list { padding: 0; overflow: hidden; }
+.chem-eq-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  color: var(--ink);
+  background: var(--surface);
+}
+.chem-eq-card:last-child { border-bottom: 0; }
+.chem-eq-card:active { background: var(--surface-2); }
+.chem-eq-line {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.9;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.chem-eq-line sub { font-size: .68em; }
+.chem-eq-line .cr-coeff { color: var(--accent); font-family: var(--sans); font-size: .88em; font-weight: 700; }
+.chem-eq-op { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1; margin: 0 2px; color: var(--ink-2); font-family: var(--sans); }
+.chem-eq-cond { font-size: 9px; color: var(--ink-3); line-height: 1.1; margin-bottom: 1px; font-weight: 500; }
+.chem-lib-group { margin-top: 16px; }
+.chem-lib-group > summary {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 2px 8px; list-style: none; cursor: pointer;
+  font-family: var(--serif); font-size: 14.5px; font-weight: 700; color: var(--ink);
+}
+.chem-lib-group > summary::-webkit-details-marker { display: none; }
+.chem-lib-group > summary .tiny { margin-left: auto; font-family: var(--sans); font-weight: 400; }

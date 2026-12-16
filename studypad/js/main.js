@@ -6,7 +6,8 @@ import { grammarTopics } from './data-grammar.js';
 import { generateMathQuestions, getGenerators } from './question-gen.js';
 import { mountTools } from './tools.js';
 import { syllableHint, pronTips, scoreLevelLabel } from './pron-check.js';
-import { analyzeSpeech } from './pron-audio.js';
+import { analyzeSpeech, encodeWav } from './pron-audio.js';
+import { formulaInfo as chemFormulaInfo, REACTION_LIBRARY } from './chem-reactor.js';
 import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, markGrammarDone, clearWrongDone, resetRecords, loadPronRecords, savePronAttempt, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft } from './store.js';
 
 // 科目注册表：每个科目有自己的单元与条目；条目统一字段 en(正面) / cn(背面)
@@ -86,6 +87,11 @@ const ICON = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg>',
   paper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4"/><path d="M10 12h5"/><path d="M10 15.5h5"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5"/></svg>',
+  grammar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.5h14"/><path d="M5 12h14"/><path d="M5 17.5h9"/><path d="M18 14.5l-3.2 3.2-1.3.4.4-1.3 3.2-3.2a.6.6 0 01.9 0z"/></svg>',
+  headphones: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 14v-2a7.5 7.5 0 0115 0v2"/><rect x="3" y="13" width="4" height="7" rx="1.8"/><rect x="17" y="13" width="4" height="7" rx="1.8"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>',
+  flask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6"/><path d="M10 3.5v6L5.6 17a2.4 2.4 0 002.1 3.5h8.6A2.4 2.4 0 0018.4 17L14 9.5v-6"/><path d="M7.6 15h8.8"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3.5l8 10H20"/><path d="M4 17h3.5l2.5-3.1"/><path d="M15.5 7H20"/><path d="M18 5l2 2-2 2"/><path d="M18 15l2 2-2 2"/></svg>',
 };
 
 const app = {
@@ -110,8 +116,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '2.15';
-const APP_VERSION_CODE = 14;
+const APP_VERSION_NAME = '2.16';
+const APP_VERSION_CODE = 15;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -119,6 +125,15 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v2.16', date: '2026-12-16', title: '化学科目页扩充、发音跟读升级与细节完善', items: [
+      '化学科目页扩充：四宫格快捷入口（综合练习/错题重练/知识点速查/化学反应器）、新增「方程式」标签，自动提取本单元方程式并可一键带入反应器，附 34 条常见反应速查',
+      '化学反应器输入自动大写：h2o → H2O、caco3 → CaCO3、2naoh + cucl2 → 2NaOH + CuCl2',
+      '发音跟读升级：支持回放自己的录音、检测重读音节位置、信噪比/环境噪声提示、吞音检测，结果指标更完整，自动结束等待更宽松',
+      '英语科目页与学习页补齐图标：语法/听音选义/发音跟读分别使用专属图标',
+      '细节修复：收藏统计按科目正确区分、收藏夹补化学题区、我的页/学习报告补化学与语法统计、错题本按钮改为「标为已掌握」、函数绘图空提示不再被坐标轴穿过、英语造句目标词输入去重、语法点页展示题目列表',
+    ],
+  },
   {
     version: 'v2.15', date: '2026-12-16', title: '化学页重做、发音音频分析与细节修复', items: [
       '化学科目页重做：单元快捷切换、练习/知识点分栏、知识点折叠卡片与全单元搜索、错题入口，修正题干与标点',
@@ -382,7 +397,12 @@ function wrongCountOf(sid = curSubjectId) {
   return wrongIdsOf(sid).length;
 }
 function favIdsOf(sid = curSubjectId) {
-  return [...app.favs].filter(id => (sid === 'math' ? id.startsWith('m') : !id.startsWith('m')));
+  return [...app.favs].filter(id => {
+    if (sid === 'math') return id.startsWith('m');
+    if (sid === 'chem') return id.startsWith('c');
+    if (sid === 'grammar') return id.startsWith('g');
+    return !id.startsWith('m') && !id.startsWith('g') && !id.startsWith('c');
+  });
 }
 function favCountOf(sid = curSubjectId) {
   return favIdsOf(sid).length;
@@ -885,8 +905,8 @@ function renderHomeDrawerContent(root) {
   const knownEn = learnedCount(SUBJECTS.en.units.flatMap(u => u.words));
   const saved = restoreStudy();
   const darkOn = document.documentElement.dataset.mode === 'dark';
-  const wrongAll = wrongCountOf('en') + wrongCountOf('math') + grammarWrongCount();
-  const favAll = favCountOf('en') + favCountOf('math');
+  const wrongAll = wrongCountOf('en') + wrongCountOf('math') + wrongCountOf('chem') + grammarWrongCount();
+  const favAll = favCountOf('en') + favCountOf('math') + favCountOf('chem');
   root.innerHTML = `
     <div class="side-head">
       <div>
@@ -1108,6 +1128,11 @@ function renderHome() {
           <div class="grow"><div class="name">默写单词</div><div class="meta">${today.dictated ? `今天已默 ${today.dictated} 词` : '看中文写英文，逐题核对'}</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
+        <button class="row" id="quickGrammar">
+          <div class="unit-badge">${ICON.grammar}</div>
+          <div class="grow"><div class="name">语法复习</div><div class="meta">${grammarTopics.length} 个语法点 · ${grammarTopics.reduce((a, t) => a + t.quiz.length, 0)} 题</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
       </div>
 
       <div class="section-label"><h2>工具</h2></div>
@@ -1188,6 +1213,7 @@ function renderHome() {
     curSubjectId = 'en';
     renderDictateSetup(null, () => renderHome());
   });
+  view.querySelector('#quickGrammar').addEventListener('click', () => renderGrammarList());
   view.querySelectorAll('.home-tool-row').forEach(b => {
     b.addEventListener('click', () => {
       const t = tools.items.find(x => x.id === b.dataset.tool);
@@ -1214,9 +1240,36 @@ function renderSubjects() {
       </div>
       <div class="section-label"><h2>科目</h2><span class="tiny">九年级上册</span></div>
       <div class="subject-grid">${subjectGridHtml()}</div>
+      <div class="section-label"><h2>专项练习</h2><span class="tiny">按题型练</span></div>
+      <div class="card">
+        <button class="row" id="learnGrammar">
+          <div class="unit-badge">${ICON.grammar}</div>
+          <div class="grow"><div class="name">语法复习</div><div class="meta">${grammarTopics.length} 个语法点 · ${grammarTopics.reduce((a, t) => a + t.quiz.length, 0)} 题</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="learnListen">
+          <div class="unit-badge">${ICON.headphones}</div>
+          <div class="grow"><div class="name">听音选义</div><div class="meta">听发音选中文释义 · 一组 10 词</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="learnPron">
+          <div class="unit-badge">${ICON.mic}</div>
+          <div class="grow"><div class="name">发音跟读</div><div class="meta">录音分析音量、节奏、音高 · 一组 10 词</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+        <button class="row" id="learnWrong">
+          <div class="unit-badge">✎</div>
+          <div class="grow"><div class="name">错题本</div><div class="meta">待攻克 ${wrongCountOf('en') + wrongCountOf('math') + wrongCountOf('chem') + grammarWrongCount()} 项</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
+      </div>
     </section>
   `);
   bindSubjectItems(view);
+  view.querySelector('#learnGrammar').addEventListener('click', () => renderGrammarList());
+  view.querySelector('#learnListen').addEventListener('click', () => { curSubjectId = 'en'; startListenQuiz(SUBJECTS.en.units.flatMap(u => u.words), () => renderSubjects()); });
+  view.querySelector('#learnPron').addEventListener('click', () => startPronTrain(SUBJECTS.en.units.flatMap(u => u.words), '全部单元', () => renderSubjects()));
+  view.querySelector('#learnWrong').addEventListener('click', () => renderWrongBook(() => renderSubjects()));
   show(view);
   showTabbar('learn');
 }
@@ -1232,8 +1285,10 @@ function renderMe() {
   const streak = loadStreak();
   const enWrong = wrongCountOf('en');
   const mathWrong = wrongCountOf('math');
+  const chemWrong = wrongCountOf('chem');
   const enFav = favCountOf('en');
   const mathFav = favCountOf('math');
+  const chemFav = favCountOf('chem');
   const view = el(`
     <section class="view">
       <button class="stats stats-link" id="meStats" aria-label="学习报告">
@@ -1245,17 +1300,17 @@ function renderMe() {
       <div class="card">
         <button class="row" id="meReport">
           <div class="unit-badge">${ICON.grid}</div>
-          <div class="grow"><div class="name">学习报告</div><div class="meta">两科进度、近 7 天记录</div></div>
+          <div class="grow"><div class="name">学习报告</div><div class="meta">各科进度、近 7 天记录</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
         <button class="row" id="meWrong">
           <div class="unit-badge">✎</div>
-          <div class="grow"><div class="name">错题本</div><div class="meta">${(enWrong || mathWrong || grammarWrongCount()) ? `英语 ${enWrong} 词${grammarWrongCount() ? ` · 语法 ${grammarWrongCount()} 题` : ''} · 数学 ${mathWrong} 题` : '还没有错题'}</div></div>
+          <div class="grow"><div class="name">错题本</div><div class="meta">${(enWrong || mathWrong || chemWrong || grammarWrongCount()) ? [enWrong ? `英语 ${enWrong} 词` : '', grammarWrongCount() ? `语法 ${grammarWrongCount()} 题` : '', mathWrong ? `数学 ${mathWrong} 题` : '', chemWrong ? `化学 ${chemWrong} 题` : ''].filter(Boolean).join(' · ') : '还没有错题'}</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
         <button class="row" id="meFav">
           <div class="unit-badge">★</div>
-          <div class="grow"><div class="name">收藏夹</div><div class="meta">${[enFav ? `英语 ${enFav} 词` : '', mathFav ? `数学 ${mathFav} 题` : ''].filter(Boolean).join(' · ') || '还没有收藏'}</div></div>
+          <div class="grow"><div class="name">收藏夹</div><div class="meta">${[enFav ? `英语 ${enFav} 词` : '', mathFav ? `数学 ${mathFav} 题` : '', chemFav ? `化学 ${chemFav} 题` : ''].filter(Boolean).join(' · ') || '还没有收藏'}</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
       </div>
@@ -1374,7 +1429,7 @@ function renderWrongBook(backTo = backToTab) {
                 <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
                 <div class="cn">${esc(w.cn)}</div>
               </div>
-              <button class="wrong-review-btn" data-id="${w.id}" aria-label="标记已掌握">已掌握</button>
+              <button class="wrong-review-btn" data-id="${w.id}" aria-label="标记已掌握">标为已掌握</button>
             </div>`).join('')}
         </div>
         <div style="margin-top:12px"><button class="btn ghost" id="wbEnStart">开始默写这 ${enWords.length} 个错词</button></div>
@@ -1391,7 +1446,7 @@ function renderWrongBook(backTo = backToTab) {
               <div class="wb-ans"><span class="q-tag">${esc(q.topicTitle)}</span> 答案：${esc(q.answer)}</div>
               <div class="wb-explain">${esc(q.explain)}</div>
             </div>
-            <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">已掌握</button>
+            <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">标为已掌握</button>
           </div>`).join('')}
       </div>
       <div style="margin-top:12px"><button class="btn ghost" id="wbGrammarStart">重练这 ${grammarPending.length} 道语法错题</button></div>
@@ -1409,7 +1464,7 @@ function renderWrongBook(backTo = backToTab) {
                 <div class="wb-ans">${q.tag ? `<span class="q-tag">${esc(q.tag)}</span> ` : ''}答案：${esc(prettyMath(String(q.type === 'fill' ? (q.answers || [])[0] : q.answer)))}</div>
                 ${q.explain ? `<div class="wb-explain">${esc(prettyMath(q.explain))}</div>` : ''}
               </div>
-              <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">已掌握</button>
+              <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">标为已掌握</button>
             </div>`).join('')}
         </div>
         <div style="display:flex;gap:12px;margin-top:12px">
@@ -1426,11 +1481,11 @@ function renderWrongBook(backTo = backToTab) {
           ${chemPending.map(q => `
             <div class="result-item" data-q="${esc((q.stem + ' ' + (q.answer || '')).toLowerCase())}">
               <div class="grow">
-                <div class="wb-stem"><span class="q-tag">${esc(q.kind)}</span> ${esc(q.stem)}</div>
-                <div class="wb-ans">答案：${esc(q.type === 'choice' ? q.answer + (q.explain ? ' · ' + q.explain : '') : q.answer)}</div>
-                ${q.type === 'card' && q.answer !== q.explain ? `<div class="wb-explain">${esc(q.explain || '')}</div>` : ''}
+                <div class="wb-stem"><span class="q-tag">${esc(q.kind)}</span> ${esc(chemFmt(q.stem))}</div>
+                <div class="wb-ans">答案：${esc(chemFmt(q.type === 'choice' ? q.answer + (q.explain ? ' · ' + q.explain : '') : q.answer))}</div>
+                ${q.type === 'card' && q.answer !== q.explain ? `<div class="wb-explain">${esc(chemFmt(q.explain || ''))}</div>` : ''}
               </div>
-              <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">已掌握</button>
+              <button class="wrong-review-btn" data-id="${q.id}" aria-label="标记已掌握">标为已掌握</button>
             </div>`).join('')}
         </div>
         <div style="margin-top:12px"><button class="btn ghost" id="wbChemStart">重练这 ${chemPending.length} 道化学错题</button></div>
@@ -1574,6 +1629,7 @@ function renderFavBook(backTo = backToTab) {
   setTop('收藏夹', '', backTo);
   const words = SUBJECTS.en.units.flatMap(u => u.words).filter(w => app.favs.has(w.id));
   const mathQs = mathAllQuestions().filter(q => app.favs.has(q.id));
+  const chemQs = chemAllQuestions().filter(q => app.favs.has(q.id));
   const view = el(`
     <section class="view">
       <div class="section-label"><h2>英语单词</h2><span class="tiny">${words.length} 词</span></div>
@@ -1609,9 +1665,24 @@ function renderFavBook(backTo = backToTab) {
         </div>
         <div style="margin-top:12px"><button class="btn primary" id="favMathStart">练这些题</button></div>
       ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有收藏题目，做题时点右上角星标即可加入</div></div></div></div>`}
+
+      <div class="section-label"><h2>化学题</h2><span class="tiny">${chemQs.length} 题</span></div>
+      ${chemQs.length ? `
+        <div class="card" id="favChemList">
+          ${chemQs.map((q, i) => `
+            <div class="result-item">
+              <div class="grow">
+                <div class="wb-stem">${i + 1}. ${esc(chemFmt(q.stem))}</div>
+                <div class="wb-ans">${q.unitTitle ? `<span class="q-tag">第 ${q.unit} 单元</span> ` : ''}答案：${esc(chemFmt(q.answer))}</div>
+              </div>
+              <button class="star on" data-id="${q.id}" aria-label="取消收藏">${ICON.starFill}</button>
+            </div>`).join('')}
+        </div>
+        <div style="margin-top:12px"><button class="btn primary" id="favChemStart">练这些化学题</button></div>
+      ` : `<div class="card"><div class="row"><div class="grow"><div class="meta">还没有收藏化学题，做题时点右上角星标即可加入</div></div></div></div>`}
     </section>
   `);
-  view.querySelectorAll('#favList .star, #favMathList .star').forEach(b => {
+  view.querySelectorAll('#favList .star, #favMathList .star, #favChemList .star').forEach(b => {
     b.addEventListener('click', () => {
       toggleFavorite(b.dataset.id);
       keepScroll(() => renderFavBook(backTo));
@@ -1622,6 +1693,9 @@ function renderFavBook(backTo = backToTab) {
   view.querySelector('#favMathStart')?.addEventListener('click', () => {
     curSubjectId = 'math';
     startMathQuiz(mathQs, '收藏题', { backTo: () => renderFavBook(backTo) });
+  });
+  view.querySelector('#favChemStart')?.addEventListener('click', () => {
+    startChemQuiz(chemQs, '收藏化学题', () => renderFavBook(backTo));
   });
   show(view);
 }
@@ -1680,12 +1754,23 @@ function renderGrammarTopic(topic) {
         </ul>
       </div>
       <button class="btn primary" id="grammarStart">开始练习这 ${topic.quiz.length} 题</button>
+      <div class="section-label"><h2>本语法点题目</h2><span class="tiny">${topic.quiz.length} 题</span></div>
+      <div class="card">
+        ${topic.quiz.map((q, i) => `
+          <button class="row grammar-q-row" data-i="${i}">
+            <div class="unit-badge">${i + 1}</div>
+            <div class="grow"><div class="name">${esc(q.stem)}</div></div>
+            <div class="chev">${ICON.chev}</div>
+          </button>`).join('')}
+      </div>
     </section>
   `);
-  view.querySelector('#grammarStart').addEventListener('click', () => {
-    grammarState = { topic, index: 0, chosen: null, results: [] };
+  const startFrom = i => {
+    grammarState = { topic, index: i, chosen: null, results: [] };
     renderGrammarQuiz();
-  });
+  };
+  view.querySelector('#grammarStart').addEventListener('click', () => startFrom(0));
+  view.querySelectorAll('.grammar-q-row').forEach(b => b.addEventListener('click', () => startFrom(Number(b.dataset.i))));
   show(view);
 }
 
@@ -2522,6 +2607,13 @@ function abortPronRec(st) {
   stopRecTracks(rec);
 }
 
+function revokePronAudio(st) {
+  if (st && st.res && st.res.audioUrl) {
+    try { URL.revokeObjectURL(st.res.audioUrl); } catch {}
+    st.res.audioUrl = '';
+  }
+}
+
 function drawLiveWave(rec) {
   const cv = document.querySelector('#pronLive');
   if (!cv) return;
@@ -2550,6 +2642,7 @@ function startPronRecording() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !Ctx) {
     st.phase = 'error'; st.errCode = 'unsupported'; renderPron(); return;
   }
+  revokePronAudio(st);
   st.listening = true;
   st.phase = 'listening';
   st.res = null;
@@ -2565,7 +2658,7 @@ function startPronRecording() {
       mute.gain.value = 0;
       const rec = {
         stream, ctx, source, proc, mute, chunks: [], total: 0, sampleRate: ctx.sampleRate,
-        levels: new Array(40).fill(0), startAt: performance.now(), spoke: false, silenceMs: 0, maxMs: 8000, live: true,
+        levels: new Array(40).fill(0), startAt: performance.now(), spoke: false, silenceMs: 0, maxMs: 10000, live: true,
       };
       st.__rec = rec;
       proc.onaudioprocess = ev => {
@@ -2587,7 +2680,7 @@ function startPronRecording() {
         const tm = document.querySelector('#pronTimer');
         if (tm) tm.textContent = `${(rec.total / rec.sampleRate).toFixed(1)}s`;
         drawLiveWave(rec);
-        if ((rec.spoke && rec.silenceMs > 1200) || elapsed > rec.maxMs) stopPronRecording();
+        if ((rec.spoke && rec.silenceMs > 1500) || elapsed > rec.maxMs) stopPronRecording();
       };
       source.connect(proc);
       proc.connect(mute);
@@ -2628,7 +2721,13 @@ function stopPronRecording() {
     const w = st.list[st.index];
     const r = analyzeSpeech(samples, rec.sampleRate, { word: w.en, ph: w.ph });
     const saved = savePronAttempt(w.id, r.score);
-    st.res = { ...r, rec: saved };
+    let audioUrl = '';
+    try {
+      const wav = encodeWav(samples, rec.sampleRate);
+      audioUrl = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+    } catch {}
+    revokePronAudio(st);
+    st.res = { ...r, rec: saved, audioUrl };
     st.phase = 'done';
     const entry = { id: w.id, en: w.en, cn: w.cn, ph: w.ph, score: r.score, level: r.level, heard: '' };
     const idx = st.results.findIndex(x => x.id === w.id);
@@ -2650,6 +2749,7 @@ function nextPron() {
   const st = pronState;
   if (!st) return;
   abortPronRec(st);
+  revokePronAudio(st);
   st.index += 1;
   st.phase = 'idle';
   st.res = null;
@@ -2661,6 +2761,7 @@ function skipPron() {
   const st = pronState;
   if (!st) return;
   abortPronRec(st);
+  revokePronAudio(st);
   const w = st.list[st.index];
   const entry = { id: w.id, en: w.en, cn: w.cn, ph: w.ph, score: null, heard: '', level: 'skip' };
   const idx = st.results.findIndex(x => x.id === w.id);
@@ -2706,6 +2807,7 @@ function renderPron() {
   const bestRec = loadPronRecords()[w.id];
   setTop('发音跟读', `${st.label} · 第 ${st.index + 1}/${st.list.length} 题`, () => {
     abortPronRec(st);
+    revokePronAudio(st);
     pronState = null;
     st.backTo();
   });
@@ -2722,16 +2824,20 @@ function renderPron() {
         <button class="btn primary" id="pronDoneTalk">说完了</button>
         <button class="btn ghost" id="pronCancel">取消</button>
       </div>
-      <div class="tiny" style="margin-top:6px;text-align:center">不说话约 1 秒会自动结束，最长录 8 秒</div>
+      <div class="tiny" style="margin-top:6px;text-align:center">不说话约 1.5 秒会自动结束，最长录 10 秒</div>
     </div>`;
   } else if (analyzing) {
     feedback = `<div class="pron-feedback listening"><div class="pron-listening"><span class="pron-dot"></span>正在分析你的发音…</div></div>`;
   } else if (st.phase === 'done' && res) {
     const m = res.metrics || {};
+    const stressVal = (m.expectedStress >= 0 && m.syllables >= 2 && m.syllables === m.expectedSyllables)
+      ? (m.stressOk ? `第 ${m.expectedStress + 1} 音节 ✓` : `应第 ${m.expectedStress + 1} 音节`)
+      : '—';
     const metrics = [
       { label: '时长', val: `${m.speakingDuration ?? 0}s / ${m.duration ?? 0}s` },
-      { label: '音量', val: `${m.volumeDb ?? -90} dB` },
+      { label: '音量', val: `${m.volumeDb ?? -90} dB · 噪声 ${m.snrDb != null ? m.snrDb + ' dB' : '—'}` },
       { label: '音节', val: `${m.syllables ?? 0} / 目标 ${m.expectedSyllables ?? '-'}` },
+      { label: '重音', val: stressVal },
       { label: '音高', val: m.pitchMean ? `${m.pitchMean} Hz · 起伏 ${m.pitchVariation} 半音` : '未测出' },
       { label: '停顿', val: `${m.pauses ?? 0} 次` },
     ];
@@ -2748,6 +2854,7 @@ function renderPron() {
         <ul class="pron-tips">${(res.tips || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
         <div class="pron-fb-actions">
           <button class="btn ghost" id="pronRetry">再录一次</button>
+          ${res.audioUrl ? '<button class="btn ghost" id="pronPlayMine">听我的录音</button>' : ''}
           <button class="btn primary" id="pronNext">${st.index + 1 >= st.list.length ? '看结果' : '下一个词'}</button>
         </div>
       </div>`;
@@ -2816,6 +2923,13 @@ function renderPron() {
   view.querySelector('#pronCancel')?.addEventListener('click', cancelPronRecording);
   view.querySelector('#pronRetry')?.addEventListener('click', () => { if (support) startPronRecording(); });
   view.querySelector('#pronNext')?.addEventListener('click', nextPron);
+  view.querySelector('#pronPlayMine')?.addEventListener('click', () => {
+    const src = st.res && st.res.audioUrl;
+    if (!src) return;
+    try { if (audioEl) { audioEl.pause(); audioEl = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch {}
+    const a = new Audio(src);
+    a.play().catch(() => toast('播放录音失败'));
+  });
   view.querySelector('#pronSkip')?.addEventListener('click', skipPron);
   view.querySelector('#pronHint').addEventListener('click', () => { st.hintOpen = !st.hintOpen; renderPron(); });
   show(view);
@@ -2856,7 +2970,7 @@ function renderPronResult() {
   `);
   view.querySelectorAll('.pron-say').forEach(b => b.addEventListener('click', () => speak(b.dataset.en)));
   view.querySelector('#pronAgain').addEventListener('click', () => startPronTrain(st.pool, st.label, st.backTo));
-  view.querySelector('#pronBack').addEventListener('click', () => { const b = st.backTo; pronState = null; b(); });
+  view.querySelector('#pronBack').addEventListener('click', () => { const b = st.backTo; revokePronAudio(st); pronState = null; b(); });
   show(view);
 }
 
@@ -2980,6 +3094,67 @@ function chemSearchPoints(query) {
   return out;
 }
 
+function chemEqHtml(raw) {
+  const s = chemFmt(raw).trim();
+  let left, right, cond = null, sep = '=';
+  let am = s.match(/^(.*?)—([^—→]{0,14})→(.*)$/);
+  if (am) { left = am[1]; cond = am[2].trim(); right = am[3]; sep = '→'; }
+  else if (/→|->/.test(s)) {
+    const m = s.match(/^(.*?)(?:→|->)(.*)$/);
+    left = m[1]; right = m[2]; sep = '→';
+  } else {
+    const m = s.match(/^(.*?)(?:=|＝)(.*)$/);
+    if (!m) return esc(s);
+    left = m[1]; right = m[2];
+  }
+  const fmtSide = side => String(side).split(/\s*\+\s*/).map(t => {
+    t = t.trim();
+    const m = t.match(/^(\d+)?([A-Za-z][A-Za-z0-9()]*)([↑↓]?)$/);
+    if (!m) return esc(t);
+    return `${m[1] ? `<span class="cr-coeff">${m[1]}</span>` : ''}${esc(m[2]).replace(/(\d+)/g, '<sub>$1</sub>')}${m[3] ? esc(m[3]) : ''}`;
+  }).join(' + ');
+  const op = sep === '→'
+    ? `<span class="chem-eq-op">${cond ? `<span class="chem-eq-cond">${esc(cond)}</span>` : ''}<span>→</span></span>`
+    : '<span class="chem-eq-op">=</span>';
+  return `${fmtSide(left)} ${op} ${fmtSide(right)}`;
+}
+
+function chemEqValid(eq) {
+  const m = String(eq).match(/^(.*?)(?:—([^—→]{0,14})→|→|->|=|＝)(.*)$/);
+  if (!m) return false;
+  for (const side of [m[1], m[3]]) {
+    const terms = side.split('+').map(x => x.trim()).filter(Boolean);
+    if (!terms.length) return false;
+    for (let t of terms) {
+      t = t.replace(/^\d+/, '').replace(/[↑↓]$/, '');
+      if (!t || !/^[A-Za-z0-9()]+$/.test(t)) return false;
+      try { chemFormulaInfo(t); } catch { return false; }
+    }
+  }
+  return true;
+}
+
+function chemExtractEquations(unit) {
+  const texts = [...unit.points, ...unit.questions.flatMap(q => [q.stem, String(q.answer || ''), String(q.explain || ''), ...(q.options || [])])];
+  const seen = new Set();
+  const out = [];
+  for (const t of texts) {
+    const parts = String(t).split(/[；;。，,：:\n]/);
+    for (const part of parts) {
+      if (!/[=→＝]|->/.test(part)) continue;
+      let cand = part.trim().replace(/^.*?(?=[0-9]?[A-Z])/, '');
+      cand = cand.replace(/[（(][^()A-Za-z]*[)）]/g, '').replace(/[（(]\s*$/, '').replace(/^[）)]+/, '').trim();
+      if (cand.length < 5 || cand.length > 90) continue;
+      if (!chemEqValid(cand)) continue;
+      const clean = cand.replace(/\s*\+\s*/g, ' + ').replace(/\s*(=|→|＝)\s*/g, ' $1 ').replace(/\s+/g, ' ').trim();
+      if (seen.has(clean)) continue;
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
 function renderChemSubject() {
   resetCleanups();
   refreshStats();
@@ -2992,11 +3167,17 @@ function renderChemSubject() {
   const unitRight = unitQs.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
   const wrongQs = allQs.filter(q => app.wrong && app.wrong.has(q.id));
   const unitWrong = wrongQs.filter(q => q.unit === unit.unit);
+  const unitEqs = chemExtractEquations(unit);
   const view = el(`
     <section class="view chem-view">
       <div class="chem-head card">
-        <div class="chem-unit-title">第 ${unit.unit} 单元 · ${esc(unit.title)}</div>
-        <div class="chem-unit-sub">${unit.points.length} 条知识点 · ${unit.questions.length} 道题 · 本单元已做对 ${unitRight}</div>
+        <div class="chem-head-row">
+          <div class="chem-head-ico">${ICON.flask}</div>
+          <div class="grow">
+            <div class="chem-unit-title">第 ${unit.unit} 单元 · ${esc(unit.title)}</div>
+            <div class="chem-unit-sub">${unit.points.length} 条知识点 · ${unit.questions.length} 道题 · 本单元已做对 ${unitRight}</div>
+          </div>
+        </div>
         <div class="chem-unit-chips" role="tablist" aria-label="切换单元">
           ${chemUnits.map(u => `<button class="chem-unit-chip ${u.unit === unit.unit ? 'on' : ''}" data-unit="${u.unit}" role="tab" aria-selected="${u.unit === unit.unit}">${u.unit}</button>`).join('')}
         </div>
@@ -3007,16 +3188,30 @@ function renderChemSubject() {
         </div>
       </div>
       <div class="chem-actions">
-        <button class="btn primary" id="chemStartUnit">开始练第 ${unit.unit} 单元（${unit.questions.length} 题）</button>
-        <div class="chem-actions-row">
-          ${unitWrong.length ? `<button class="btn ghost" id="chemUnitWrong">本单元错题 ${unitWrong.length}</button>` : ''}
-          ${wrongQs.length ? `<button class="btn ghost" id="chemAllWrong">化学错题 ${wrongQs.length}</button>` : ''}
-          <button class="btn ghost" id="chemReactor">化学反应器</button>
+        <button class="btn primary chem-main-btn" id="chemStartUnit">${ICON.pen}<span>开始练第 ${unit.unit} 单元（${unit.questions.length} 题）</span></button>
+        <div class="chem-action-grid">
+          <button class="chem-action-card" id="chemRandomAll">
+            <span class="chem-ai-ico">${ICON.shuffle}</span>
+            <b>综合练习</b><small>全册随机 10 题</small>
+          </button>
+          <button class="chem-action-card" id="chemWrongCard">
+            <span class="chem-ai-ico">${ICON.pen}</span>
+            <b>错题重练</b><small>${unitWrong.length ? `本单元 ${unitWrong.length} 题` : wrongQs.length ? `全部 ${wrongQs.length} 题` : '暂无错题'}</small>
+          </button>
+          <button class="chem-action-card" id="chemPointsShortcut">
+            <span class="chem-ai-ico">${ICON.grammar}</span>
+            <b>知识点速查</b><small>${unit.points.length} 条 · 可搜索</small>
+          </button>
+          <button class="chem-action-card" id="chemReactor">
+            <span class="chem-ai-ico">${ICON.flask}</span>
+            <b>化学反应器</b><small>配平 / 查反应</small>
+          </button>
         </div>
       </div>
       <div class="seg chem-tabs" id="chemTabs">
         <button data-tab="practice" class="${chemTab === 'practice' ? 'on' : ''}">练习 ${unit.questions.length}</button>
         <button data-tab="points" class="${chemTab === 'points' ? 'on' : ''}">知识点 ${unit.points.length}</button>
+        <button data-tab="equations" class="${chemTab === 'equations' ? 'on' : ''}">方程式 ${unitEqs.length}</button>
       </div>
       <div id="chemPracticePane" ${chemTab === 'practice' ? '' : 'hidden'}>
         <div class="card chem-q-list" id="chemQList">
@@ -3034,7 +3229,7 @@ function renderChemSubject() {
             </button>`;
           }).join('')}
         </div>
-        <div class="tiny chem-hint-line">点某道题可直接作答；也可以点上方按钮一次练完本单元。</div>
+        <div class="tiny chem-hint-line">点某道题可直接作答，也可以点上面按钮一次练完本单元。</div>
       </div>
       <div id="chemPointsPane" ${chemTab === 'points' ? '' : 'hidden'}>
         <div class="chem-search-wrap">
@@ -3045,6 +3240,21 @@ function renderChemSubject() {
           <button class="text-btn" id="chemPointsToggle">展开全部</button>
         </div>
         <div class="card chem-points" id="chemPointsList"></div>
+      </div>
+      <div id="chemEqPane" ${chemTab === 'equations' ? '' : 'hidden'}>
+        <div class="tiny chem-eq-tip">点任意方程式可打开化学反应器，查看配平、反应类型、质量比和关联知识点。</div>
+        ${unitEqs.length ? `
+        <div class="section-label"><h2>第 ${unit.unit} 单元方程式</h2><span class="tiny">${unitEqs.length} 个</span></div>
+        <div class="card chem-eq-list" id="chemEqList">
+          ${unitEqs.map(eq => `<button class="chem-eq-card" data-eq="${esc(eq)}"><span class="chem-eq-line">${chemEqHtml(eq)}</span><span class="chev">${ICON.chev}</span></button>`).join('')}
+        </div>` : `
+        <div class="card"><div class="empty" style="padding:26px 14px">本单元没有提取到方程式，可以在下面的常见反应速查里找，或用化学反应器输入。</div></div>`}
+        <details class="chem-lib-group">
+          <summary><span>常见反应速查</span><span class="tiny">${REACTION_LIBRARY.length} 条</span><span class="chem-chev">${ICON.chev}</span></summary>
+          <div class="card chem-eq-list" id="chemLibList">
+            ${REACTION_LIBRARY.map(eq => `<button class="chem-eq-card" data-eq="${esc(eq)}"><span class="chem-eq-line">${chemEqHtml(eq)}</span><span class="chev">${ICON.chev}</span></button>`).join('')}
+          </div>
+        </details>
       </div>
     </section>
   `);
@@ -3059,14 +3269,26 @@ function renderChemSubject() {
     });
   });
   view.querySelector('#chemStartUnit').addEventListener('click', () => startChemQuiz(unitQs, `第 ${unit.unit} 单元`, () => renderChemSubject()));
-  view.querySelector('#chemUnitWrong')?.addEventListener('click', () => startChemQuiz(unitWrong, `第 ${unit.unit} 单元错题`, () => renderChemSubject()));
-  view.querySelector('#chemAllWrong')?.addEventListener('click', () => startChemQuiz(wrongQs, '化学错题', () => renderChemSubject()));
-  view.querySelector('#chemReactor').addEventListener('click', () => tools.renderChemReactor());
+  view.querySelector('#chemRandomAll').addEventListener('click', () => {
+    startChemQuiz(shuffle(allQs).slice(0, Math.min(10, allQs.length)), '综合练习', () => renderChemSubject());
+  });
+  view.querySelector('#chemWrongCard').addEventListener('click', () => {
+    if (unitWrong.length) startChemQuiz(unitWrong, `第 ${unit.unit} 单元错题`, () => renderChemSubject());
+    else if (wrongQs.length) startChemQuiz(wrongQs, '化学错题', () => renderChemSubject());
+    else toast('还没有化学错题，先做几道题吧');
+  });
+  view.querySelector('#chemPointsShortcut').addEventListener('click', () => {
+    view.querySelector('#chemTabs [data-tab="points"]').click();
+  });
+  view.querySelector('#chemReactor').addEventListener('click', () => tools.renderChemReactor({ backTo: () => renderChemSubject() }));
   view.querySelectorAll('.chem-q-row').forEach(b => {
     b.addEventListener('click', () => {
       const q = unitQs.find(x => x.id === b.dataset.qid);
       if (q) startChemQuiz([q], `第 ${unit.unit} 单元练习`, () => renderChemSubject());
     });
+  });
+  view.querySelectorAll('.chem-eq-card').forEach(b => {
+    b.addEventListener('click', () => tools.renderChemReactor({ preset: b.dataset.eq, backTo: () => renderChemSubject() }));
   });
 
   const pointsList = view.querySelector('#chemPointsList');
@@ -3105,6 +3327,7 @@ function renderChemSubject() {
       view.querySelectorAll('#chemTabs button').forEach(x => x.classList.toggle('on', x === b));
       view.querySelector('#chemPracticePane').hidden = chemTab !== 'practice';
       view.querySelector('#chemPointsPane').hidden = chemTab !== 'points';
+      view.querySelector('#chemEqPane').hidden = chemTab !== 'equations';
       if (chemTab === 'points') drawPoints();
     });
   });
@@ -3305,18 +3528,18 @@ function renderSubject() {
       <div class="section-label"><h2>练习工具</h2></div>
       <div class="card">
         <button class="row" id="grammarEntry">
-          <div class="unit-badge">G</div>
+          <div class="unit-badge">${ICON.grammar}</div>
           <div class="grow"><div class="name">语法复习</div><div class="meta">${grammarTopics.length} 个语法点 · 要点 + 练习</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
         <button class="row" id="listenQuiz">
-          <div class="unit-badge">${ICON.sound}</div>
+          <div class="unit-badge">${ICON.headphones}</div>
           <div class="grow"><div class="name">听音选义</div><div class="meta">听发音选中文释义 · 一组 10 词</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
         <button class="row" id="pronEntry">
-          <div class="unit-badge">${ICON.sound}</div>
-          <div class="grow"><div class="name">发音跟读</div><div class="meta">听示范跟读，语音识别打分 · 一组 10 词</div></div>
+          <div class="unit-badge">${ICON.mic}</div>
+          <div class="grow"><div class="name">发音跟读</div><div class="meta">录音分析音量、节奏、音高 · 一组 10 词</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
       </div>
@@ -3468,9 +3691,10 @@ function renderStats(backTo = renderMe) {
 
   const view = el(`
     <section class="view">
-      <div class="stats" style="margin-top:10px">
+      <div class="stats stats-4" style="margin-top:10px">
         <div class="stat"><div class="num">${enKnown}</div><div class="lbl">英语已学</div></div>
         <div class="stat"><div class="num">${mathRight}</div><div class="lbl">数学做对</div></div>
+        <div class="stat"><div class="num">${cp.right}</div><div class="lbl">化学做对</div></div>
         <div class="stat"><div class="num">${streak}</div><div class="lbl">连续天数</div></div>
       </div>
 
@@ -3506,7 +3730,19 @@ function renderStats(backTo = renderMe) {
         </div>
       </div>
 
-      <div class="section-label"><h2>近 7 天</h2><span class="tiny">${today.learned || today.dictated || today.math || today.grammar ? `今天：${today.learned ? `学 ${today.learned} ` : ''}${today.dictated ? `默写 ${today.dictated}${acc !== null ? `（${acc}%）` : ''} ` : ''}${today.math ? `数学 ${today.math} 题${mathAcc !== null ? `（${mathAcc}%）` : ''} ` : ''}${today.grammar ? `语法 ${today.grammar} 题${grammarAcc !== null ? `（${grammarAcc}%）` : ''}` : ''}` : '今天还没有学习记录'}</span></div>
+      <div class="section-label"><h2>语法</h2><span class="tiny">${grammarTopics.length} 个语法点 · ${grammarTopics.reduce((a, t) => a + t.quiz.length, 0)} 题</span></div>
+      <div class="card" style="padding:14px 16px 12px">
+        <div class="dist-legend">
+          <span>今日练习 <b>${today.grammar || 0}</b></span>
+          <span>正确率 <b>${grammarAcc === null ? '—' : grammarAcc + '%'}</b></span>
+          <span>错题 <b>${grammarWrongCount()}</b></span>
+        </div>
+      </div>
+
+      <div class="week-heading">
+        <h2>近 7 天</h2>
+        <div class="tiny week-today">${today.learned || today.dictated || today.math || today.grammar ? `今天：${today.learned ? `学 ${today.learned} 词 ` : ''}${today.dictated ? `默写 ${today.dictated}${acc !== null ? `（${acc}%）` : ''} ` : ''}${today.math ? `数学 ${today.math} 题${mathAcc !== null ? `（${mathAcc}%）` : ''} ` : ''}${today.grammar ? `语法 ${today.grammar} 题${grammarAcc !== null ? `（${grammarAcc}%）` : ''}` : ''}` : '今天还没有学习记录'}</div>
+      </div>
       <div class="card week-chart" id="weekChart"></div>
       <div class="card day-detail" id="dayDetail" hidden></div>
 
@@ -3515,6 +3751,25 @@ function renderStats(backTo = renderMe) {
 
       <div class="section-label"><h2>章节掌握</h2><span class="tiny">数学 · 做对过 ${mathRight}/${mathTotal}</span></div>
       <div class="card unit-detail-card">${mathChapterRows}</div>
+
+      <div class="section-label"><h2>化学单元掌握</h2><span class="tiny">化学 · 做对过 ${cp.right}/${cp.total}</span></div>
+      <div class="card unit-detail-card">
+        ${chemUnits.map(u => {
+          const qs = u.questions;
+          const right = qs.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
+          const pct = qs.length ? Math.round((right / qs.length) * 100) : 0;
+          return `
+          <div class="row unit-detail-row">
+            <div class="unit-badge">${u.unit}</div>
+            <div class="grow">
+              <div class="name">第 ${u.unit} 单元 <span class="unit-title-sub">${esc(u.title)}</span></div>
+              <div class="meta">${qs.length} 题 · 做对过 ${right}</div>
+              <div class="bar"><i style="width:${pct}%"></i></div>
+            </div>
+            <span class="unit-pct">${pct}%</span>
+          </div>`;
+        }).join('')}
+      </div>
 
     </section>
   `);

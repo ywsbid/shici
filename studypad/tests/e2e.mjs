@@ -377,8 +377,9 @@ try {
     assert.ok(Number.isFinite(score) && score >= 0 && score <= 100, '分析分数');
     assert.ok(await page.locator('.pron-metric').count() >= 4, '显示分析指标');
     const fbText = await page.locator('.pron-feedback').innerText();
-    assert.ok(fbText.includes('时长') && fbText.includes('音量') && fbText.includes('音节'), '指标含时长/音量/音节');
+    assert.ok(fbText.includes('时长') && fbText.includes('音量') && fbText.includes('音节') && fbText.includes('重音'), '指标含时长/音量/音节/重音');
     assert.ok(await page.locator('#pronRetry').count() === 1, '可再录一次');
+    assert.ok(await page.locator('#pronPlayMine').count() === 1, '我的录音可回放');
     await page.click('#pronHint');
     await page.waitForSelector('.pron-hint');
     assert.ok((await page.locator('.pron-hint').innerText()).includes('发音提示'));
@@ -428,6 +429,19 @@ try {
     await page.click('.chem-unit-chip[data-unit="2"]');
     await page.waitForTimeout(250);
     assert.ok((await page.locator('.chem-unit-title').innerText()).includes('第 2 单元'), '单元切换');
+    assert.equal(await page.locator('.chem-action-card').count(), 4, '化学四宫格快捷入口');
+    await page.click('#chemTabs [data-tab="equations"]');
+    await page.waitForSelector('#chemEqList .chem-eq-card');
+    assert.ok(await page.locator('#chemEqList .chem-eq-card').count() >= 5, '本单元方程式列表');
+    assert.ok((await page.locator('#chemEqList').innerText()).includes('点燃'), '方程式显示条件');
+    await page.click('.chem-eq-card');
+    await waitTitle('化学反应器');
+    assert.ok((await page.inputValue('#crInput')).includes('P'), '方程式带入反应器');
+    assert.ok((await page.locator('#crResult').innerText()).includes('配平结果'), '带入后自动解析');
+    await page.click('.icon-btn.back');
+    await waitTitle('化学');
+    await page.click('#chemTabs [data-tab="practice"]');
+    await page.waitForTimeout(150);
     await page.locator('.chem-q-row').nth(1).click();
     await page.waitForSelector('#chemReveal');
     await page.click('#chemReveal');
@@ -446,6 +460,9 @@ try {
     await page.click('#crRun');
     await page.waitForTimeout(150);
     assert.ok((await page.locator('#crResult').innerText()).includes('Mr = 74'));
+    await setInput('#crInput', 'h2 + o2 = h2o');
+    await page.waitForTimeout(120);
+    assert.equal(await page.inputValue('#crInput'), 'H2 + O2 = H2O', '化学式自动大写');
   });
 
   await step('全程无控制台/页面错误', async () => {

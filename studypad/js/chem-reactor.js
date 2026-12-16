@@ -398,3 +398,78 @@ export function suggestReactions(input) {
     return { ok: false, error: (e && e.message) || '解析失败' };
   }
 }
+
+// ---------- 自动大写：把输入的化学式/方程式规范成标准大小写 ----------
+const ELEMENT_SYMBOLS = [
+  'H', 'He', 'Li', 'Be', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Na', 'Mg', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar',
+  'K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn', 'Ga', 'Ge', 'As', 'Se', 'Br', 'Kr',
+  'Rb', 'Sr', 'Y', 'Zr', 'Nb', 'Mo', 'Tc', 'Ru', 'Rh', 'Pd', 'Ag', 'Cd', 'In', 'Sn', 'Sb', 'Te', 'I', 'Xe',
+  'Cs', 'Ba', 'La', 'Ce', 'Pr', 'Nd', 'Pm', 'Sm', 'Eu', 'Gd', 'Tb', 'Dy', 'Ho', 'Er', 'Tm', 'Yb', 'Lu',
+  'Hf', 'Ta', 'W', 'Re', 'Os', 'Ir', 'Pt', 'Au', 'Hg', 'Tl', 'Pb', 'Bi', 'Po', 'At', 'Rn', 'Fr', 'Ra',
+  'Ac', 'Th', 'Pa', 'U', 'Np', 'Pu', 'Am', 'Cm', 'Bk', 'Cf',
+];
+const ELEMENT_SET = new Set(ELEMENT_SYMBOLS);
+// 两个字母都可能拆成单字母元素时，优先按两字母元素符号处理（如 Na / Ca / Fe）
+const PREFER_TWO = new Set(['He', 'Li', 'Be', 'Ne', 'Na', 'Mg', 'Al', 'Si', 'Cl', 'Ar', 'Ca', 'Mn', 'Fe', 'Ni', 'Cu', 'Zn',
+  'Br', 'Ag', 'Sn', 'Ba', 'Pt', 'Au', 'Hg', 'Pb', 'Sr', 'Li', 'Kr', 'Xe', 'Rb', 'Cs', 'Se', 'As', 'Ge', 'Ga', 'Sc', 'Ti', 'Cr']);
+const COMMON_FORMULAS = [
+  'H2O', 'H2O2', 'O2', 'O3', 'H2', 'N2', 'CO', 'CO2', 'CO3', 'H2CO3', 'CH4', 'C2H5OH', 'CH3OH', 'CH3COOH',
+  'C6H12O6', 'SO2', 'SO3', 'SO4', 'H2SO4', 'H2SO3', 'H2S', 'NO', 'NO2', 'N2O', 'NO3', 'NH3', 'NH4', 'HNO3',
+  'NH4NO3', 'NH4Cl', 'NH4HCO3', '(NH4)2SO4', 'HCl', 'HClO', 'HClO3', 'KClO3', 'KCl', 'KMnO4', 'K2MnO4',
+  'MnO2', 'MnO4', 'Cl2', 'ClO2', 'P', 'P2O5', 'PO4', 'CaO', 'Ca(OH)2', 'CaCO3', 'CaCl2', 'CaSO4',
+  'Ca(HCO3)2', 'Ca3(PO4)2', 'CaHPO4', 'Na', 'NaCl', 'NaOH', 'Na2CO3', 'NaHCO3', 'Na2O', 'Na2O2', 'Na2SO4',
+  'NaNO3', 'Na2SiO3', 'K', 'KOH', 'K2CO3', 'K2SO4', 'KNO3', 'K2O', 'Mg', 'MgO', 'Mg(OH)2', 'MgCl2', 'MgSO4',
+  'MgCO3', 'Al', 'Al2O3', 'Al(OH)3', 'AlCl3', 'Al2(SO4)3', 'Fe', 'FeO', 'Fe2O3', 'Fe3O4', 'Fe(OH)2',
+  'Fe(OH)3', 'FeCl2', 'FeCl3', 'FeSO4', 'Fe2(SO4)3', 'FeS', 'Cu', 'CuO', 'Cu2O', 'Cu(OH)2', 'CuSO4',
+  'CuCl2', 'CuCO3', 'Cu2(OH)2CO3', 'Cu(NO3)2', 'Zn', 'ZnO', 'ZnSO4', 'ZnCl2', 'ZnCO3', 'Ag', 'AgNO3',
+  'AgCl', 'Ag2O', 'Ba', 'BaO', 'Ba(OH)2', 'BaCl2', 'BaSO4', 'BaCO3', 'Ba(NO3)2', 'Hg', 'HgO', 'Au', 'Pt',
+  'SiO2', 'Si', 'C', 'S', 'I2', 'Br2', 'H2SiO3', 'CaC2',
+];
+let _canonCache = null;
+function canonMap() {
+  if (_canonCache) return _canonCache;
+  const map = {};
+  const add = f => { if (f && /^[A-Za-z0-9()]+$/.test(f)) map[f.toLowerCase()] = f; };
+  for (const f of COMMON_FORMULAS) add(f);
+  for (const raw of REACTION_LIBRARY) {
+    const m = String(raw).match(/[A-Z][A-Za-z0-9()]*/g) || [];
+    for (const f of m) add(f);
+  }
+  _canonCache = map;
+  return map;
+}
+function fallbackFormula(run) {
+  const s = run.toLowerCase();
+  let out = '', i = 0;
+  while (i < s.length) {
+    const one = s[i].toUpperCase();
+    const two = i + 1 < s.length ? s[i].toUpperCase() + s[i + 1] : '';
+    const can1 = ELEMENT_SET.has(one);
+    const can2 = two.length === 2 && ELEMENT_SET.has(two);
+    let take2 = false;
+    if (can2 && !can1) take2 = true;
+    else if (can2 && can1) take2 = PREFER_TWO.has(two);
+    if (take2) { out += two; i += 2; } else { out += one; i += 1; }
+  }
+  return out;
+}
+function normalizeChemToken(tok) {
+  let trail = '';
+  if (/[↑↓]$/.test(tok)) { trail = tok.slice(-1); tok = tok.slice(0, -1); }
+  const lm = tok.match(/^\d+/);
+  const lead = lm ? lm[0] : '';
+  const body = lm ? tok.slice(lead.length) : tok;
+  if (!body) return lead + trail;
+  const lower = body.toLowerCase();
+  const map = canonMap();
+  if (map[lower]) return lead + map[lower] + trail;
+  const norm = body.replace(/[A-Za-z]+/g, fallbackFormula);
+  return lead + norm + trail;
+}
+
+// 把化学式/方程式里的字母自动规范成标准大小写（h2o → H2O，caco3 → CaCO3）
+export function normalizeChemCase(input) {
+  const s = String(input == null ? '' : input);
+  if (!s) return '';
+  return s.replace(/[A-Za-z][A-Za-z0-9()↑↓]*/g, tok => normalizeChemToken(tok));
+}

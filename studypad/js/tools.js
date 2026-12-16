@@ -2,7 +2,7 @@
 import { grammarTopics } from './data-grammar.js';
 import { analyzeSentence, autoFixSentence, posTip, patternFor } from './sentence-check.js';
 import { chemUnits } from './data-chemistry.js';
-import { ATOMIC_MASS, formulaInfo, balanceEquation, suggestReactions, searchKnowledge } from './chem-reactor.js';
+import { ATOMIC_MASS, formulaInfo, balanceEquation, suggestReactions, searchKnowledge, normalizeChemCase } from './chem-reactor.js';
 
 export function mountTools(api) {
   const { el, esc, setTop, show, toast, app } = api;
@@ -295,7 +295,7 @@ export function mountTools(api) {
             </div>
             <button class="text-btn" id="swRandom">换一个</button>
           </div>
-          <input class="search-input" id="swInput" style="margin-top:8px" placeholder="也可以手动输入单词（回车确认）" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <input class="search-input" id="swInput" style="margin-top:8px" placeholder="换成别的单词（输入后回车）" autocomplete="off" autocapitalize="off" spellcheck="false">
         </div>
         <div class="filter-block">
           <div class="eyebrow">你的句子</div>
@@ -314,7 +314,6 @@ export function mountTools(api) {
     function paintWord() {
       swEn.textContent = currentWord.en + (currentWord.ph ? ` ${currentWord.ph}` : '');
       swCn.textContent = [currentWord.pos, currentWord.cn].filter(Boolean).join(' ');
-      swInput.value = currentWord.en;
     }
     paintWord();
 
@@ -336,12 +335,13 @@ export function mountTools(api) {
       for (let i = 0; i < 5 && next === currentWord; i++) next = all[Math.floor(Math.random() * all.length)];
       currentWord = next;
       paintWord();
+      swInput.value = '';
       result.innerHTML = '';
     });
     swInput.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); setWordByText(swInput.value); swInput.blur(); }
+      if (e.key === 'Enter') { e.preventDefault(); if (setWordByText(swInput.value)) swInput.value = ''; swInput.blur(); }
     });
-    swInput.addEventListener('change', () => setWordByText(swInput.value));
+    swInput.addEventListener('change', () => { if (setWordByText(swInput.value)) swInput.value = ''; });
 
     view.querySelector('#sentenceCheck').addEventListener('click', () => {
       const sentence = sentenceInput.value.trim();
@@ -543,8 +543,10 @@ export function mountTools(api) {
     return `${fmt(r.terms.filter(t => t.side === 'left'))} <b>=</b> ${fmt(r.terms.filter(t => t.side === 'right'))}`;
   };
 
-  function renderChemReactor() {
-    setTop('化学反应器', '化学式 / 方程式', () => renderToolsHome());
+  function renderChemReactor(opts = {}) {
+    const preset = typeof opts === 'string' ? opts : (opts && typeof opts.preset === 'string' ? opts.preset : '');
+    const backTo = (opts && typeof opts.backTo === 'function') ? opts.backTo : () => renderToolsHome();
+    setTop('化学反应器', '化学式 / 方程式', backTo);
     const examples = [
       { label: 'H2O', val: 'H2O' }, { label: 'CO2', val: 'CO2' }, { label: 'Ca(OH)2', val: 'Ca(OH)2' },
       { label: 'CuSO4', val: 'CuSO4' }, { label: 'Fe2(SO4)3', val: 'Fe2(SO4)3' }, { label: 'NH4NO3', val: 'NH4NO3' },
@@ -558,7 +560,7 @@ export function mountTools(api) {
       <section class="view chem-reactor-view">
         <div class="card cr-input-card">
           <div class="eyebrow">输入化学式或化学方程式</div>
-          <input class="search-input cr-input" id="crInput" placeholder="例如 H2O 或 H2 + O2 = H2O" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <input class="search-input cr-input" id="crInput" placeholder="输入自动大写：h2o → H2O，例 H2 + O2 = H2O" autocomplete="off" autocapitalize="off" spellcheck="false">
           <div class="cr-preview" id="crPreview" aria-hidden="true"></div>
           <div class="cr-keys" id="crKeys">
             ${chemKeys.map(k => `<button type="button" class="fill-key cr-key" data-ins="${esc(k)}">${esc(k)}</button>`).join('')}
@@ -592,6 +594,17 @@ export function mountTools(api) {
       preview.innerHTML = v ? chemLineHtml(v) : '';
       preview.classList.toggle('empty', !v);
     };
+    // 输入时自动规范化学式大小写（h2o → H2O，caco3 → CaCO3）
+    const autoCase = () => {
+      const v = input.value;
+      const next = normalizeChemCase(v);
+      if (next !== v) {
+        const pos = input.selectionStart == null ? next.length : Math.min(next.length, input.selectionStart);
+        input.value = next;
+        try { input.setSelectionRange(pos, pos); } catch {}
+      }
+      syncPreview();
+    };
     const insertText = txt => {
       const start = input.selectionStart == null ? input.value.length : input.selectionStart;
       const end = input.selectionEnd == null ? start : input.selectionEnd;
@@ -620,6 +633,8 @@ export function mountTools(api) {
       `;
     };
     const run = () => {
+      const normVal = normalizeChemCase(input.value);
+      if (normVal !== input.value) { input.value = normVal; syncPreview(); }
       const raw = input.value.trim();
       if (!raw) { toast('先输入化学式或方程式'); return; }
       const isEq = /[=＝→]|->/.test(raw) || /—[^—]*→/.test(raw);
@@ -667,6 +682,8 @@ export function mountTools(api) {
       }
     };
     const runAuto = () => {
+      const normVal = normalizeChemCase(input.value);
+      if (normVal !== input.value) { input.value = normVal; syncPreview(); }
       const raw = input.value.trim();
       if (!raw) { toast('先输入化学式或反应物'); return; }
       const r = suggestReactions(raw);
@@ -699,7 +716,8 @@ export function mountTools(api) {
     };
     view.querySelector('#crRun').addEventListener('click', run);
     view.querySelector('#crAuto').addEventListener('click', runAuto);
-    input.addEventListener('input', syncPreview);
+    input.addEventListener('input', autoCase);
+    input.addEventListener('blur', autoCase);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
     view.querySelectorAll('.cr-key[data-ins]').forEach(b => b.addEventListener('click', () => insertText(b.dataset.ins)));
     view.querySelector('#crBackspace').addEventListener('click', () => {
@@ -721,6 +739,11 @@ export function mountTools(api) {
     view.querySelector('#crClear').addEventListener('click', () => { input.value = ''; syncPreview(); resultBox.innerHTML = ''; kbBox.innerHTML = ''; input.focus(); });
     view.querySelectorAll('.cr-ex').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.val; syncPreview(); run(); }));
     syncPreview();
+    if (preset) {
+      input.value = normalizeChemCase(preset);
+      syncPreview();
+      run();
+    }
     show(view);
   }
 

@@ -341,6 +341,15 @@ test('化学反应器：化学式解析、方程式配平与知识库检索', as
   const sr2 = cr.suggestReactions('H2O2');
   assert.ok(sr2.ok && sr2.candidates.some(c => c.balanced === '2H2O2 = 2H2O + O2'));
   assert.equal(cr.suggestReactions('Xx').ok, false);
+  // 自动大写
+  assert.equal(cr.normalizeChemCase('h2o'), 'H2O');
+  assert.equal(cr.normalizeChemCase('caco3'), 'CaCO3');
+  assert.equal(cr.normalizeChemCase('ca(oh)2'), 'Ca(OH)2');
+  assert.equal(cr.normalizeChemCase('fe2(so4)3'), 'Fe2(SO4)3');
+  assert.equal(cr.normalizeChemCase('2naoh + cucl2 = cu(oh)2↓ + 2nacl'), '2NaOH + CuCl2 = Cu(OH)2↓ + 2NaCl');
+  assert.equal(cr.normalizeChemCase('ch4 + 2o2 = co2 + 2h2o'), 'CH4 + 2O2 = CO2 + 2H2O');
+  assert.equal(cr.normalizeChemCase('h2o2 —mno2→ h2o + o2'), 'H2O2 —MnO2→ H2O + O2');
+  assert.equal(cr.normalizeChemCase('ch3cooh'), 'CH3COOH');
 });
 
 test('发音音频分析：音节估计、节奏/音量/音高评分', async () => {
@@ -373,6 +382,20 @@ test('发音音频分析：音节估计、节奏/音量/音高评分', async () 
   assert.ok(quiet.score < good.score);
   assert.equal(pa.analyzeSpeech(silence(0.5), sr, { word: 'apple', ph: '/ˈæpl/' }).score, 0);
   assert.equal(pa.analyzeSpeech(new Float32Array(0), sr, { word: 'apple' }).score, 0);
+  // 重音位置识别
+  assert.equal(pa.stressIndexFromPh('/ˈæpl/'), 0);
+  assert.equal(pa.stressIndexFromPh('/təˈdeɪ/'), 1);
+  const stressed = pa.analyzeSpeech(concat(tone(0.24, 180, 80, 0.35), silence(0.12), tone(0.22, 230, -60, 0.16)), sr, { word: 'apple', ph: '/ˈæpl/' });
+  assert.equal(stressed.metrics.expectedStress, 0);
+  assert.equal(stressed.metrics.detectedStress, 0);
+  assert.equal(stressed.metrics.stressOk, true);
+  assert.ok(stressed.metrics.snrDb >= 0);
+  const reversed = pa.analyzeSpeech(concat(tone(0.24, 180, 80, 0.14), silence(0.12), tone(0.22, 230, -60, 0.35)), sr, { word: 'apple', ph: '/ˈæpl/' });
+  assert.equal(reversed.metrics.stressOk, false);
+  assert.ok(reversed.score < stressed.score);
+  // WAV 回放编码
+  const wav = pa.encodeWav(stressed.envelope.length ? concat(tone(0.1, 200, 0, 0.2)) : new Float32Array(0), sr);
+  assert.equal(new TextDecoder().decode(new Uint8Array(wav, 0, 4)), 'RIFF');
 });
 
 test('模块引用与静态文件完整', () => {

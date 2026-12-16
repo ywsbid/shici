@@ -16,6 +16,60 @@ export function syllablesFromPh(ph) {
   return count;
 }
 
+// 从音标里找重读音节的位置（0 开始）；没有重音标记返回 -1
+export function stressIndexFromPh(ph) {
+  const s = String(ph || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!s) return -1;
+  let syl = 0, inVowel = false, pending = null, pendingSec = false;
+  let primary = -1, secondary = -1;
+  for (const raw of s) {
+    if (raw === 'ˈ') { pending = syl; pendingSec = false; continue; }
+    if (raw === 'ˌ') { pending = syl; pendingSec = true; continue; }
+    const ch = raw.toLowerCase();
+    if (ch === 'ː' || ch === '.' || ch === '(' || ch === ')') continue;
+    const isV = IPA_VOWELS.test(ch);
+    if (isV) {
+      if (!inVowel) {
+        if (pending !== null) {
+          if (pendingSec) { if (secondary < 0) secondary = syl; }
+          else if (primary < 0) primary = syl;
+          pending = null; pendingSec = false;
+        }
+        syl += 1;
+      }
+      inVowel = true;
+    } else inVowel = false;
+  }
+  return primary >= 0 ? primary : secondary;
+}
+
+// 把录音样本编码成 16-bit 单声道 WAV，供页面回放
+export function encodeWav(samples, sampleRate) {
+  const sr = sampleRate || 44100;
+  const n = samples ? samples.length : 0;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const dv = new DataView(buf);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  dv.setUint32(4, 36 + n * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); // PCM
+  dv.setUint16(22, 1, true); // mono
+  dv.setUint32(24, sr, true);
+  dv.setUint32(28, sr * 2, true);
+  dv.setUint16(32, 2, true);
+  dv.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  dv.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    dv.setInt16(44 + i * 2, v < 0 ? Math.round(v * 32768) : Math.round(v * 32767), true);
+  }
+  return buf;
+}
+
 export function estimateSyllables(word, ph) {
   const phCount = syllablesFromPh(ph);
   const letters = String(word || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -146,13 +200,21 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     if (last && (seg[0] - last[1]) * hop < sr * 0.05) last[1] = seg[1];
     else merged.push([seg[0], seg[1]]);
   }
-  const segments = merged
+  const segObjs = merged
     .filter(([a, b]) => (b - a + 1) * hop >= sr * 0.04)
-    .map(([a, b]) => ({ start: a * hop / sr, end: (b * hop + frameLen) / sr }));
+    .map(([a, b]) => {
+      let sum = 0, cnt = 0;
+      for (let i = a; i <= b; i++) { if (voiced[i]) { sum += rmsList[i] * rmsList[i]; cnt += 1; } }
+      return { start: a * hop / sr, end: (b * hop + frameLen) / sr, rms: cnt ? Math.sqrt(sum / cnt) : 0 };
+    });
+  const segments = segObjs;
 
   const voicedFrames = rmsList.filter((_, i) => voiced[i]);
   const avgRms = voicedFrames.length ? voicedFrames.reduce((a, b) => a + b, 0) / voicedFrames.length : 0;
   const volumeDb = db(avgRms);
+  const snrDb = noise > 0.0004
+    ? Math.max(0, Math.min(60, Math.round(20 * Math.log10(Math.max(avgRms, 1e-6) / noise))))
+    : 60;
   const peakRound = Math.round(peak * 1000) / 1000;
   const clipRatio = clipped / Math.max(1, n) * 100;
   const speakingDuration = segments.length
@@ -175,16 +237,17 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     ds.push(s / decim);
   }
   const pitches = [];
+  const segPitchLists = segments.map(() => []);
   const pFrame = Math.round(dsRate * 0.04);
-  for (const seg of segments) {
+  segments.forEach((seg, si) => {
     const a = Math.floor(seg.start * dsRate);
     const b = Math.floor(seg.end * dsRate);
     for (let start = a; start + pFrame <= b; start += Math.max(1, Math.round(pFrame / 2))) {
       const clip = ds.slice(start, start + pFrame);
       const f0 = estimatePitch(clip, dsRate);
-      if (f0) pitches.push(f0);
+      if (f0) { pitches.push(f0); segPitchLists[si].push(f0); }
     }
-  }
+  });
   const pitchMean = pitches.length ? Math.round(median(pitches)) : 0;
   let pitchVariation = 0;
   if (pitches.length >= 4) {
@@ -192,6 +255,27 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     pitchVariation = lo > 0 ? Math.round(12 * Math.log2(hi / lo) * 10) / 10 : 0;
   }
 
+  const segStats = segments.map((seg, i) => {
+    const ps = segPitchLists[i];
+    return {
+      duration: Math.round((seg.end - seg.start) * 100) / 100,
+      volumeDb: db(seg.rms),
+      pitch: ps.length ? Math.round(median(ps)) : 0,
+    };
+  });
+  const expectedStress = stressIndexFromPh(ph);
+  let detectedStress = -1, stressOk = false;
+  if (segments.length >= 2 && expectedStress >= 0 && expectedStress < segments.length) {
+    let best = -1, bestScore = -1;
+    segStats.forEach((st, i) => {
+      const loud = Math.max(0, st.volumeDb + 60);
+      const pRatio = st.pitch && pitchMean ? st.pitch / pitchMean : 1;
+      const sc = loud * (1 + (pRatio - 1) * 0.3);
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    });
+    detectedStress = best;
+    stressOk = best === expectedStress;
+  }
   base.metrics = {
     duration: Math.round(totalDuration * 100) / 100,
     speakingDuration: Math.round(speakingDuration * 100) / 100,
@@ -199,11 +283,16 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     syllables: segments.length,
     expectedSyllables,
     volumeDb,
+    snrDb,
     peak: peakRound,
     clipRatio: Math.round(clipRatio * 100) / 100,
     pitchMean,
     pitchVariation,
     pauses,
+    expectedStress,
+    detectedStress,
+    stressOk,
+    syllableStats: segStats,
   };
   const envelope = rmsList.map(v => (maxRms > 0 ? Math.min(1, v / maxRms) : 0));
   if (!segments.length) {
@@ -231,6 +320,16 @@ export function analyzeSpeech(samples, sampleRate, opts = {}) {
     tips.push(`节奏不错：检测到 ${segments.length} 段发声，和目标音节数一致`);
   }
 
+  if (snrDb < 10) { score -= 6; tips.push(`环境有点吵（信噪比 ${snrDb} dB），换个安静的地方录会更准`); }
+  if (expectedStress >= 0 && segments.length >= 2 && segments.length === expectedSyllables) {
+    if (stressOk) tips.push(`重音位置正确（第 ${expectedStress + 1} 个音节）`);
+    else { score -= 10; tips.push(`重音位置不太对：标准重音在第 ${expectedStress + 1} 个音节，你读得最重的是第 ${detectedStress + 1} 个`); }
+  }
+  if (segStats.length >= 2) {
+    const avgDur = segStats.reduce((a, x) => a + x.duration, 0) / segStats.length;
+    const minDur = Math.min(...segStats.map(x => x.duration));
+    if (minDur < 0.06 || minDur < avgDur * 0.35) { score -= 6; tips.push('有音节读得太短，可能吞音了，每个音节都交代清楚'); }
+  }
   if (pitches.length >= 4) {
     if (pitchVariation < 1.2) { score -= 8; tips.push('语调有点平，注意重读音节，让声音有起伏'); }
     else if (pitchVariation > 9) { score -= 4; tips.push('音调起伏有点大，读得自然一些'); }
