@@ -448,3 +448,15 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk   # 
 - 版本：`versionName 1.8 / versionCode 9`；`version.json` 更新为 1.8（说明覆盖配图、草稿纸、错题本、软件介绍、造句引擎等）。
 - 已同步 `www/` 与安卓 assets，打包到 `~/workspace/墨知.apk`（3.90MB）。
 - 新增文件：`studypad/js/sentence-check.js`。
+
+## 开发工具链补强（2026-12-16，不改 App 功能，未打包/未推送）
+
+- 新增 `~/workspace/AGENTS.md`：项目结构、开发命令、数据不变量、发布流程、交互约定与已知坑。
+- `studypad/` 新增可重复自动化测试：
+  - `tests/logic.test.mjs`（node --test）：版本号四处一致、英语 777 词/数学 196 题/87 图/语法 56 题数据完整性、题目生成器 14 模板、配图刻度/标注、造句分析 15+ 用例、模块引用完整性。
+  - `tests/e2e.mjs`（playwright-core + 系统 Chrome）：自动起服务，覆盖 Tab、设置→关于→返回、造句、随机出题隔离、草稿纸、错题本筛选、试卷自动保存/续做/交卷，并断言无控制台错误。
+  - `scripts/sync.mjs`：`npm run sync` = 复制 js/css/html 到 www + `cap copy android`。
+- `package.json` 增加脚本：`npm test` / `npm run test:unit` / `test:e2e` / `check` / `sync`；devDependency `playwright-core@^1.48.2`；`version` 改为 `1.8.0`。
+- `index.html` 加内联 SVG favicon，消除浏览器 favicon 404。
+- `studypad/node_modules/` 加入 `.gitignore`。
+- 验证：`npm run sync`、`npm test` 全过（8 项单测 + 8 步 E2E，约 15s）。

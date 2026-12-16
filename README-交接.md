@@ -61,3 +61,8 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 - 数学题 id 按 `m{章}-q{索引}` 生成，改题库只在末尾追加，不要调整已有顺序。
 - 主要存储键：`studypad.progress.v2`、`studypad.favorites.v1`、`studypad.wrong.v1`、`studypad.wrong-done.v1`、`studypad.daily.v2`、`studypad.settings.v1`、`studypad.study.v1`、`studypad.papers.v1`、`studypad.drafts.v1`、`studypad.paper-config.v1`、`studypad.paper-draft.v1`。
 - 更多细节见 `HANDOVER.md`。
+
+## 测试与开发工具
+- 改完代码在 `studypad/` 下跑：`npm test`（单测 + Playwright E2E，约 15 秒）；`npm run check` 语法；`npm run sync` 同步 www 和安卓 assets。
+- 首次在新机器需 `cd studypad && npm install`（只装 `playwright-core`，使用系统 Chrome `/opt/chrome/chrome-linux-arm64/chrome`）。
+- 详细规范见根目录 `AGENTS.md`。

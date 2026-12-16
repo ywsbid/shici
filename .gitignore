@@ -13,3 +13,6 @@ studypad-app/.git/
 
 # 旧安装包（已改名 墨知.apk）
 拾词.apk
+
+# studypad 测试依赖
+studypad/node_modules/

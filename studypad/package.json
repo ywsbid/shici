@@ -1,7 +1,17 @@
 {
   "name": "studypad",
-  "version": "0.1.0",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
-  "description": "墨知 — 简洁的多科目学习应用（英语、数学）"
+  "description": "墨知 — 简洁的多科目学习应用（英语、数学）",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs && node tests/e2e.mjs",
+    "test:unit": "node --test tests/*.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "check": "for f in js/*.js; do node --check \"$f\" || exit 1; done",
+    "sync": "node scripts/sync.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.48.2"
+  }
 }
