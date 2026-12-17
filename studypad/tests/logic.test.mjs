@@ -16,6 +16,9 @@ const { generateMathQuestions, getGenerators, createRng } = await import('../js/
 const figures = await import('../js/figures.js');
 const { analyzeSentence, autoFixSentence, posTip } = await import('../js/sentence-check.js');
 const pron = await import('../js/pron-check.js');
+const wp = await import('../js/word-problem.js');
+const cc = await import('../js/chem-check.js');
+const { chemUnits } = await import('../js/data-chemistry.js');
 const contentLib = await import('../scripts/content-lib.mjs');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/manifest.json'), 'utf8'));
 
@@ -110,14 +113,16 @@ test('content/*.json 合法，且 extra 数据与 manifest 同步', async () => 
   assert.deepEqual(manifest, expected, 'content/manifest.json 与当前内容不一致');
 });
 
-test('化学题库：7 单元 25 题，知识点与选择题合法', async () => {
+test('化学题库：7 单元 40 题，知识点与选择题合法', async () => {
   const { chemUnits } = await import('../js/data-chemistry.js');
   assert.equal(chemUnits.length, 7);
   const qs = chemUnits.flatMap(u => u.questions);
-  assert.equal(qs.length, 25);
+  assert.equal(qs.length, 40);
   assert.equal(new Set(qs.map(q => q.id)).size, qs.length, 'id 唯一');
   const choices = qs.filter(q => q.type === 'choice');
-  assert.equal(choices.length, 16);
+  assert.equal(choices.length, 24);
+  const cards = qs.filter(q => q.type === 'card');
+  assert.equal(cards.length, 16);
   for (const u of chemUnits) {
     assert.ok(u.title && u.points.length >= 8, `知识点 ${u.unit}`);
     for (const q of u.questions) {
@@ -150,7 +155,10 @@ test('压轴例题：数量与 manifest 一致，字段与配图完整', async (
 });
 
 test('通用题目生成器：模板生成合法且不重复（含进阶几何）', () => {
-  assert.equal(getGenerators('math').length, 23);
+  assert.equal(getGenerators('math').length, 51);
+  for (const tag of ['一元二次方程', '二次函数', '反比例函数', '概率初步', '圆', '坐标与旋转', '代数基础']) {
+    assert.ok(getGenerators('math').some(g => g.tag === tag), `缺少知识点模板：${tag}`);
+  }
   const geo4 = getGenerators('math').filter(g => g.level === 4 && ['几何', '旋转'].includes(g.tag));
   assert.ok(geo4.length >= 7, `挑战几何模板数 ${geo4.length}`);
   for (const g of geo4) {
@@ -437,6 +445,259 @@ test('发音音频分析：音节估计、节奏/音量/音高评分', async () 
   const bananaSpeech = pa.analyzeSpeech(bumps, sr, { word: 'banana', ph: '/bəˈnɑːnə/' });
   assert.equal(bananaSpeech.metrics.syllables, 3);
   assert.equal(bananaSpeech.metrics.expectedSyllables, 3);
+});
+
+test('应用题解析：答：前缀、x=、分数/小数/百分数/中文数字与单位', () => {
+  const p1 = wp.parseWordAnswer('答：2.5米');
+  assert.equal(p1.ok, true);
+  assert.equal(p1.num, 2.5);
+  assert.equal(p1.unit, '米');
+  assert.equal(p1.percent, false);
+
+  const p2 = wp.parseWordAnswer('x=12');
+  assert.equal(p2.ok, true);
+  assert.equal(p2.num, 12);
+  assert.equal(p2.unit, '');
+
+  const p3 = wp.parseWordAnswer('答: 0.25');
+  assert.equal(p3.ok, true);
+  assert.equal(p3.num, 0.25);
+
+  assert.equal(wp.parseWordAnswer('3/4').num, 0.75);
+  assert.equal(wp.parseWordAnswer('-2.5').num, -2.5);
+  assert.equal(wp.parseWordAnswer('负3').num, -3);
+
+  const pct = wp.parseWordAnswer('25%');
+  assert.equal(pct.ok, true);
+  assert.equal(pct.num, 25);
+  assert.equal(pct.unit, '%');
+  assert.equal(pct.percent, true);
+
+  assert.equal(wp.parseWordAnswer('二十五').num, 25);
+  assert.equal(wp.parseWordAnswer('一百').num, 100);
+
+  const money = wp.parseWordAnswer('1,200元');
+  assert.equal(money.ok, true);
+  assert.equal(money.num, 1200);
+  assert.equal(money.unit, '元');
+
+  const cm = wp.parseWordAnswer('200厘米');
+  assert.equal(cm.ok, true);
+  assert.equal(cm.num, 200);
+  assert.equal(cm.unit, '厘米');
+
+  const empty = wp.parseWordAnswer('');
+  assert.equal(empty.ok, false);
+  assert.equal(empty.reason, 'empty');
+  assert.equal(wp.parseWordAnswer('  答：').reason, 'empty');
+  const bad = wp.parseWordAnswer('abc');
+  assert.equal(bad.ok, false);
+  assert.equal(bad.reason, 'not-number');
+  assert.equal(wp.parseWordAnswer('十分之一').reason, 'not-number');
+});
+
+test('chineseToNumber：中文数字与非法输入', () => {
+  assert.equal(wp.chineseToNumber('零'), 0);
+  assert.equal(wp.chineseToNumber('一'), 1);
+  assert.equal(wp.chineseToNumber('两'), 2);
+  assert.equal(wp.chineseToNumber('十'), 10);
+  assert.equal(wp.chineseToNumber('二十五'), 25);
+  assert.equal(wp.chineseToNumber('三十二'), 32);
+  assert.equal(wp.chineseToNumber('一百'), 100);
+  assert.equal(wp.chineseToNumber('两百'), 200);
+  assert.equal(wp.chineseToNumber('5'), 5);
+  assert.equal(wp.chineseToNumber('3.5'), 3.5);
+  assert.equal(wp.chineseToNumber('abc'), null);
+  assert.equal(wp.chineseToNumber(''), null);
+  assert.equal(wp.chineseToNumber(null), null);
+});
+
+test('应用题判断：单位换算、百分数、缺单位/错单位与合理值约束', () => {
+  // 正确：单位一致 / 厘米换算 / 百分数互通 / 不带单位但未要求
+  assert.equal(wp.judgeWordProblem('5米', { value: 5, unit: '米' }).correct, true);
+  assert.equal(wp.judgeWordProblem('200厘米', { value: 2, unit: '米' }).correct, true);
+  assert.equal(wp.judgeWordProblem('25%', { value: 25, unit: '%' }).correct, true);
+  assert.equal(wp.judgeWordProblem('0.25', { value: 25, unit: '%' }).correct, true);
+  assert.equal(wp.judgeWordProblem('25%', { value: 0.25 }).correct, true);
+  assert.equal(wp.judgeWordProblem('10元', { value: 10, unit: '元' }).correct, true);
+  assert.equal(wp.judgeWordProblem('12人', { value: 12, unit: '人' }).correct, true);
+  assert.equal(wp.judgeWordProblem('2', { value: 2, integer: true }).correct, true);
+
+  // 错误单位：同时报 wrong-unit 与 wrong-value
+  const wrongUnit = wp.judgeWordProblem('5元', { value: 5, unit: '米' });
+  assert.equal(wrongUnit.correct, false);
+  assert.equal(wrongUnit.unitOk, false);
+  assert.ok(wrongUnit.issues.some(i => i.code === 'wrong-unit'));
+  assert.ok(wrongUnit.issues.some(i => i.code === 'wrong-value'));
+
+  // 要求单位但没写：数值对，仍判错，报 missing-unit
+  const missingUnit = wp.judgeWordProblem('5', { value: 5, unit: '米', requireUnit: true });
+  assert.equal(missingUnit.correct, false);
+  assert.equal(missingUnit.valueOk, true);
+  assert.deepEqual(missingUnit.issues.map(i => i.code), ['missing-unit']);
+
+  // 整数约束：小数错误会同时报 wrong-value 与 not-integer
+  const notInt = wp.judgeWordProblem('2.5', { value: 2, integer: true });
+  assert.equal(notInt.correct, false);
+  assert.equal(notInt.valueOk, false);
+  assert.ok(notInt.issues.some(i => i.code === 'wrong-value'));
+  assert.ok(notInt.issues.some(i => i.code === 'not-integer'));
+  // 数值正确但小数，只报 not-integer
+  const intOnly = wp.judgeWordProblem('2.5', { value: 2.5, integer: true });
+  assert.equal(intOnly.correct, false);
+  assert.deepEqual(intOnly.issues.map(i => i.code), ['not-integer']);
+
+  // 正数 / 非负 / 范围约束
+  const neg = wp.judgeWordProblem('-3', { value: 3, positive: true });
+  assert.equal(neg.correct, false);
+  assert.ok(neg.issues.some(i => i.code === 'wrong-value'));
+  assert.ok(neg.issues.some(i => i.code === 'not-positive'));
+  const zero = wp.judgeWordProblem('0', { value: 0, positive: true });
+  assert.equal(zero.correct, false);
+  assert.deepEqual(zero.issues.map(i => i.code), ['not-positive']);
+  const nonNeg = wp.judgeWordProblem('-1', { value: -1, nonNegative: true });
+  assert.equal(nonNeg.correct, false);
+  assert.deepEqual(nonNeg.issues.map(i => i.code), ['negative']);
+  const tooBig = wp.judgeWordProblem('15', { value: 15, max: 10 });
+  assert.equal(tooBig.correct, false);
+  assert.deepEqual(tooBig.issues.map(i => i.code), ['too-large']);
+  const tooSmall = wp.judgeWordProblem('3', { value: 3, min: 5 });
+  assert.equal(tooSmall.correct, false);
+  assert.deepEqual(tooSmall.issues.map(i => i.code), ['too-small']);
+});
+
+test('应用题判断：空答案/非数字/无效 spec 与多小问', () => {
+  const empty = wp.judgeWordProblem('', { value: 5 });
+  assert.equal(empty.correct, false);
+  assert.deepEqual(empty.issues.map(i => i.code), ['empty']);
+
+  const notNum = wp.judgeWordProblem('不会写', { value: 5 });
+  assert.equal(notNum.correct, false);
+  assert.deepEqual(notNum.issues.map(i => i.code), ['not-number']);
+
+  const badSpec = wp.judgeWordProblem('5', {});
+  assert.equal(badSpec.correct, false);
+  assert.equal(badSpec.parsed, null);
+  assert.deepEqual(badSpec.issues.map(i => i.code), ['bad-spec']);
+
+  const allOk = wp.judgeWordParts(['3', '4'], [{ value: 3 }, { value: 4 }]);
+  assert.equal(allOk.correct, true);
+  assert.equal(allOk.results.length, 2);
+  assert.ok(allOk.results.every(r => r.correct));
+
+  const oneWrong = wp.judgeWordParts(['3', '5'], [{ value: 3 }, { value: 4 }]);
+  assert.equal(oneWrong.correct, false);
+  assert.equal(oneWrong.results[0].correct, true);
+  assert.equal(oneWrong.results[1].correct, false);
+  assert.ok(oneWrong.results[1].issues.some(i => i.code === 'wrong-value'));
+
+  const none = wp.judgeWordParts([], []);
+  assert.equal(none.correct, false);
+  assert.deepEqual(none.results, []);
+});
+
+test('四则运算求值：括号、优先级、除零与非法表达式', () => {
+  assert.equal(wp.evaluateArithmetic('1+2*3'), 7);
+  assert.equal(wp.evaluateArithmetic('(1+2)*3'), 9);
+  assert.equal(wp.evaluateArithmetic('10/4'), 2.5);
+  assert.equal(wp.evaluateArithmetic('2×(3+4)'), 14);
+  assert.equal(wp.evaluateArithmetic('（1+2）×3'), 9);
+  assert.equal(wp.evaluateArithmetic('8÷2+1'), 5);
+  assert.equal(wp.evaluateArithmetic(' -3 + 5 '), 2);
+  assert.equal(wp.evaluateArithmetic('1/0'), null);
+  assert.equal(wp.evaluateArithmetic('abc'), null);
+  assert.equal(wp.evaluateArithmetic(''), null);
+  assert.equal(wp.evaluateArithmetic('1+'), null);
+  assert.equal(wp.evaluateArithmetic('(1+2'), null);
+});
+
+test('化学卡片判断：c2-q1 完整/部分/空答案', () => {
+  const q = chemUnits.flatMap(u => u.questions).find(x => x.id === 'c2-q1');
+  assert.ok(q, '缺少 c2-q1');
+  const full = cc.judgeChemCard(q.answer, q);
+  assert.equal(full.verdict, 'correct');
+  assert.equal(full.ok, true);
+  assert.equal(full.manual, false);
+  assert.equal(full.matched, full.total);
+  assert.deepEqual(full.missing, []);
+
+  const partial = cc.judgeChemCard('B 排水法 催化剂 火星四射 黑色固体', q);
+  assert.equal(partial.ok, false);
+  assert.ok(['partial', 'wrong'].includes(partial.verdict), `verdict ${partial.verdict}`);
+  assert.ok(partial.missing.length > 0, '应有缺失要点');
+  assert.equal(partial.matched + partial.missing.length, partial.total);
+  assert.ok(partial.hit.some(t => t.includes('催化')));
+
+  const empty = cc.judgeChemCard('', q);
+  assert.equal(empty.verdict, 'empty');
+  assert.equal(empty.ok, false);
+  assert.equal(empty.matched, 0);
+  assert.equal(empty.missing.length, empty.total);
+});
+
+test('化学卡片判断：c5-q2 计算题要点', () => {
+  const q = chemUnits.flatMap(u => u.questions).find(x => x.id === 'c5-q2');
+  const r = cc.judgeChemCard('38/8=x/12t，x=57t，产物是水无污染', q);
+  assert.equal(r.verdict, 'correct');
+  assert.equal(r.ok, true);
+  assert.equal(r.matched, 3);
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.missing, []);
+
+  const missingNum = cc.judgeChemCard('产物是水，无污染', q);
+  assert.equal(missingNum.ok, false);
+  assert.ok(missingNum.missing.length > 0);
+});
+
+test('化学卡片判断：c5-q3 部分命中与缺失要点', () => {
+  const q = chemUnits.flatMap(u => u.questions).find(x => x.id === 'c5-q3');
+  const r = cc.judgeChemCard('C:O=1:4，NaOH 4g，Na2CO3 5.3g，5.1%', q);
+  assert.equal(r.verdict, 'partial');
+  assert.equal(r.ok, false);
+  assert.equal(r.matched, 4);
+  assert.equal(r.total, 6);
+  assert.equal(r.ratio, 0.67);
+  const missingText = r.missing.join(' | ');
+  assert.match(missingText, /0\.8g/);
+  assert.match(missingText, /3\.2g/);
+  assert.match(missingText, /104g/);
+});
+
+test('化学卡片判断：无要点走 manual，数值提取与文本归一化', () => {
+  const unknown = cc.judgeChemCard('随便写', { id: 'zzz-q9' });
+  assert.equal(unknown.manual, true);
+  assert.equal(unknown.verdict, 'manual');
+  assert.equal(unknown.ok, null);
+  assert.equal(unknown.total, 0);
+
+  // 未知 id + 空答案仍走 manual
+  assert.equal(cc.judgeChemCard('', { id: 'zzz-q9' }).manual, true);
+
+  // question.keyPoints 优先于内置要点
+  const pts = [{ text: '写出 氧气两个字', keywords: [['氧气']] }];
+  assert.equal(cc.judgeChemCard('氧气', { id: 'c2-q1', keyPoints: pts }).verdict, 'correct');
+  assert.equal(cc.judgeChemCard('排水法', { id: 'c2-q1', keyPoints: pts }).verdict, 'wrong');
+
+  const nums = cc.extractChemNumbers('57t 5.1% 4g');
+  assert.equal(nums.length, 3);
+  assert.deepEqual(nums.map(n => [n.value, n.unit]), [[57, 't'], [5.1, '%'], [4, 'g']]);
+  assert.deepEqual(cc.extractChemNumbers('无数字'), []);
+
+  assert.equal(cc.normalizeChemText('２Ｈ₂Ｏ₂  溶液，ＡＢＣ'), '2h2o2溶液abc');
+  assert.equal(cc.normalizeChemText('  H2O2 溶液。 '), 'h2o2溶液');
+  assert.equal(cc.normalizeChemText('Fe3O4、CO₂'), 'fe3o4co2');
+  assert.equal(cc.normalizeChemText(null), '');
+});
+
+test('化学判断结论文案 chemCheckSummary', () => {
+  const q = chemUnits.flatMap(u => u.questions).find(x => x.id === 'c2-q1');
+  assert.equal(cc.chemCheckSummary(null), '');
+  assert.match(cc.chemCheckSummary({ manual: true }), /自评/);
+  assert.match(cc.chemCheckSummary({ verdict: 'empty' }), /还没有填写/);
+  assert.match(cc.chemCheckSummary({ verdict: 'correct', matched: 5, total: 5 }), /5\/5/);
+  assert.match(cc.chemCheckSummary({ verdict: 'partial', matched: 4, total: 6 }), /4\/6/);
+  assert.match(cc.chemCheckSummary({ verdict: 'wrong', matched: 1, total: 5 }), /1\/5/);
+  assert.match(cc.chemCheckSummary(cc.judgeChemCard(q.answer, q)), /5\/5/);
 });
 
 test('模块引用与静态文件完整', () => {

@@ -591,3 +591,27 @@ export function loadFocusDays(n = 7) {
   }
   return out;
 }
+
+// ---------- 英语造句练习记录：{ [wordId]: { tries, best, last, issues: {标题:次数} } } ----------
+const KEY_SENTENCE = 'studypad.sentence.v1';
+export function loadSentenceRecords() {
+  const r = read(KEY_SENTENCE, {});
+  return r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+}
+export function saveSentenceAttempt(wordId, score, issues = []) {
+  const all = loadSentenceRecords();
+  const key = wordId || 'unknown';
+  const cur = all[key] || { tries: 0, best: 0, last: 0, issues: {} };
+  const s = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
+  cur.tries = (cur.tries || 0) + 1;
+  cur.best = Math.max(cur.best || 0, s);
+  cur.last = Date.now();
+  cur.issues = cur.issues || {};
+  (Array.isArray(issues) ? issues : []).forEach(it => {
+    const t = typeof it === 'string' ? it : (it && (it.category || it.title)) || '';
+    if (t) cur.issues[t] = (cur.issues[t] || 0) + 1;
+  });
+  all[key] = cur;
+  write(KEY_SENTENCE, all);
+  return cur;
+}

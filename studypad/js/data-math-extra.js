@@ -42,6 +42,70 @@ export const mathQuizExtra = [
           "17"
         ],
         "answer": "C"
+      },
+      {
+        "type": "choice",
+        "stem": "方程 x² = 2x 的解是（ ）",
+        "explain": "移项得 x² − 2x = 0，因式分解得 x(x − 2) = 0，所以 x₁ = 0，x₂ = 2。",
+        "level": 1,
+        "options": [
+          "x = 2",
+          "x = 0",
+          "x₁ = 0，x₂ = 2",
+          "x₁ = 0，x₂ = −2"
+        ],
+        "answer": "C"
+      },
+      {
+        "type": "choice",
+        "stem": "用配方法解方程 x² − 4x − 5 = 0，配方后得到的方程是（ ）",
+        "explain": "移项得 x² − 4x = 5，两边同时加上一次项系数一半的平方 4，得 x² − 4x + 4 = 9，即 (x − 2)² = 9。",
+        "level": 2,
+        "options": [
+          "(x − 2)² = 9",
+          "(x − 2)² = 1",
+          "(x + 2)² = 9",
+          "(x − 4)² = 21"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "choice",
+        "stem": "某班每名同学都给其他每名同学各送一张新年贺卡，全班共送出 90 张贺卡，则这个班有（ ）名同学",
+        "explain": "设有 x 名同学，每人都送给其余 (x − 1) 人，共送出 x(x − 1) 张。由 x(x − 1) = 90 得 x² − x − 90 = 0，即 (x − 10)(x + 11) = 0，解得 x = 10 或 x = −11（舍去）。所以这个班有 10 名同学。",
+        "level": 2,
+        "options": [
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "answer": "B",
+        "tag": "应用题"
+      },
+      {
+        "type": "choice",
+        "stem": "已知 x₁、x₂ 是方程 x² + 2x − 1 = 0 的两个实数根，则 (x₁ − x₂)² 的值为（ ）",
+        "explain": "Δ = 2² − 4×1×(−1) = 8 > 0，方程有两个实数根。由根与系数的关系，x₁ + x₂ = −2，x₁x₂ = −1，所以 (x₁ − x₂)² = (x₁ + x₂)² − 4x₁x₂ = (−2)² − 4×(−1) = 4 + 4 = 8。",
+        "level": 3,
+        "options": [
+          "8",
+          "4",
+          "12",
+          "2"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "fill",
+        "stem": "某商店销售一种进价为每件 30 元的商品，售价为每件 40 元时每天可售出 100 件。调查发现：售价每上涨 1 元，每天少售出 5 件。为了尽量让顾客得到实惠，要使每天获得 1120 元利润，每件应定价 ______ 元",
+        "explain": "设每件涨价 x 元，则每件利润为 (10 + x) 元，每天销量为 (100 − 5x) 件。由 (10 + x)(100 − 5x) = 1120，两边除以 5 得 (10 + x)(20 − x) = 224，整理得 x² − 10x + 24 = 0，解得 x = 4 或 x = 6。x = 4 时定价 44 元，x = 6 时定价 46 元；要让顾客得到实惠，取定价 44 元。此时每件利润 14 元，每天售出 80 件，利润 14×80 = 1120 元。",
+        "level": 4,
+        "answers": [
+          "44",
+          "44元"
+        ],
+        "tag": "应用题"
       }
     ]
   },
@@ -75,6 +139,69 @@ export const mathQuizExtra = [
           "60 元，最大利润 3000 元"
         ],
         "answer": "B",
+        "tag": "应用题"
+      },
+      {
+        "type": "choice",
+        "stem": "抛物线 y = −(x + 2)² + 3 的顶点坐标是（ ）",
+        "explain": "顶点式 y = a(x − h)² + k 的顶点坐标为 (h, k)。这里 y = −(x + 2)² + 3 = −(x − (−2))² + 3，所以顶点坐标为 (−2, 3)。",
+        "level": 1,
+        "options": [
+          "(−2, 3)",
+          "(2, 3)",
+          "(−2, −3)",
+          "(2, −3)"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "choice",
+        "stem": "已知二次函数 y = x² − 6x + m 的图象与 x 轴只有一个公共点，则 m 的值为（ ）",
+        "explain": "图象与 x 轴只有一个公共点，说明方程 x² − 6x + m = 0 有两个相等的实数根，判别式 Δ = (−6)² − 4×1×m = 36 − 4m = 0，解得 m = 9。",
+        "level": 2,
+        "options": [
+          "9",
+          "−9",
+          "6",
+          "36"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "choice",
+        "stem": "二次函数 y = 2x² − 4x + 5 的最小值是（ ）",
+        "explain": "配方得 y = 2(x² − 2x) + 5 = 2(x − 1)² + 3。因为二次项系数 2 > 0，抛物线开口向上，当 x = 1 时 y 取得最小值 3。",
+        "level": 2,
+        "options": [
+          "3",
+          "5",
+          "1",
+          "−3"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "choice",
+        "stem": "抛物线 y = −x² + 2x + 3 与 x 轴交于 A、B 两点，顶点为 D，则 △ABD 的面积为（ ）",
+        "explain": "令 y = 0，得 −x² + 2x + 3 = 0，即 x² − 2x − 3 = 0，(x − 3)(x + 1) = 0，所以 A、B 的横坐标为 −1 和 3，AB = 3 − (−1) = 4。配方得 y = −(x − 1)² + 4，顶点 D(1, 4)，D 到 x 轴的距离为 4。所以 △ABD 的面积 = 1/2 × 4 × 4 = 8。",
+        "level": 3,
+        "options": [
+          "6",
+          "8",
+          "12",
+          "16"
+        ],
+        "answer": "B",
+        "tag": "几何"
+      },
+      {
+        "type": "fill",
+        "stem": "用长 24 m 的篱笆，一面靠墙（墙足够长）围成一个矩形养鸡场，这个养鸡场的最大面积是 ______ m²",
+        "explain": "设垂直于墙的一边长为 x m，则平行于墙的一边长为 (24 − 2x) m，其中 0 < x < 12。面积 S = x(24 − 2x) = −2x² + 24x = −2(x − 6)² + 72。因为 −2 < 0，当 x = 6 时 S 取得最大值 72，此时另一边长为 12 m。所以最大面积是 72 m²。",
+        "level": 3,
+        "answers": [
+          "72"
+        ],
         "tag": "应用题"
       }
     ]
@@ -111,6 +238,68 @@ export const mathQuizExtra = [
         "answer": "A",
         "tag": "几何",
         "fig": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 150\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Georgia, serif\" font-size=\"12\"><line x1=\"36.4\" y1=\"18\" x2=\"36.4\" y2=\"132\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"73.2\" y1=\"18\" x2=\"73.2\" y2=\"132\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"146.8\" y1=\"18\" x2=\"146.8\" y2=\"132\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"183.6\" y1=\"18\" x2=\"183.6\" y2=\"132\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"18\" y1=\"120.6\" x2=\"202\" y2=\"120.6\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"18\" y1=\"97.8\" x2=\"202\" y2=\"97.8\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"18\" y1=\"52.2\" x2=\"202\" y2=\"52.2\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"18\" y1=\"29.4\" x2=\"202\" y2=\"29.4\" stroke=\"currentColor\" stroke-opacity=\".09\" stroke-width=\"1\"/><line x1=\"14\" y1=\"75.0\" x2=\"214\" y2=\"75.0\" stroke=\"currentColor\" stroke-width=\"1.2\"/><path d=\"M210 72.0 L215 75.0 L210 78.0\" stroke=\"currentColor\" stroke-width=\"1.2\"/><text x=\"214.0\" y=\"70.0\" fill=\"currentColor\" stroke=\"none\" font-size=\"10\">x</text><line x1=\"110.0\" y1=\"136\" x2=\"110.0\" y2=\"6\" stroke=\"currentColor\" stroke-width=\"1.2\"/><path d=\"M107.0 11 L110.0 5 L113.0 11\" stroke=\"currentColor\" stroke-width=\"1.2\"/><text x=\"115.0\" y=\"12.0\" fill=\"currentColor\" stroke=\"none\" font-size=\"10\">y</text><line x1=\"36.4\" y1=\"72.5\" x2=\"36.4\" y2=\"77.5\" stroke-width=\"1\"/><text x=\"36.4\" y=\"85.5\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"middle\" font-size=\"9\">−4</text><line x1=\"73.2\" y1=\"72.5\" x2=\"73.2\" y2=\"77.5\" stroke-width=\"1\"/><text x=\"73.2\" y=\"85.5\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"middle\" font-size=\"9\">−2</text><line x1=\"146.8\" y1=\"72.5\" x2=\"146.8\" y2=\"77.5\" stroke-width=\"1\"/><text x=\"146.8\" y=\"85.5\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"middle\" font-size=\"9\">2</text><line x1=\"183.6\" y1=\"72.5\" x2=\"183.6\" y2=\"77.5\" stroke-width=\"1\"/><text x=\"183.6\" y=\"85.5\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"middle\" font-size=\"9\">4</text><line x1=\"107.5\" y1=\"120.6\" x2=\"112.5\" y2=\"120.6\" stroke-width=\"1\"/><text x=\"106.0\" y=\"123.6\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"end\" font-size=\"9\">−4</text><line x1=\"107.5\" y1=\"97.8\" x2=\"112.5\" y2=\"97.8\" stroke-width=\"1\"/><text x=\"106.0\" y=\"100.8\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"end\" font-size=\"9\">−2</text><line x1=\"107.5\" y1=\"52.2\" x2=\"112.5\" y2=\"52.2\" stroke-width=\"1\"/><text x=\"106.0\" y=\"55.2\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"end\" font-size=\"9\">2</text><line x1=\"107.5\" y1=\"29.4\" x2=\"112.5\" y2=\"29.4\" stroke-width=\"1\"/><text x=\"106.0\" y=\"32.4\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"end\" font-size=\"9\">4</text><text x=\"107.0\" y=\"85.0\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"end\" font-size=\"9\">O</text><path d=\"M18.0 81.8 L18.8 81.9 L19.5 82.0 L20.3 82.0 L21.1 82.1 L21.8 82.1 L22.6 82.2 L23.4 82.3 L24.1 82.3 L24.9 82.4 L25.7 82.5 L26.4 82.5 L27.2 82.6 L28.0 82.7 L28.7 82.7 L29.5 82.8 L30.3 82.9 L31.0 83.0 L31.8 83.0 L32.6 83.1 L33.3 83.2 L34.1 83.3 L34.9 83.4 L35.6 83.5 L36.4 83.6 L37.2 83.6 L37.9 83.7 L38.7 83.8 L39.5 83.9 L40.2 84.0 L41.0 84.1 L41.8 84.2 L42.5 84.3 L43.3 84.4 L44.1 84.5 L44.8 84.7 L45.6 84.8 L46.4 84.9 L47.1 85.0 L47.9 85.1 L48.7 85.3 L49.4 85.4 L50.2 85.5 L51.0 85.7 L51.7 85.8 L52.5 85.9 L53.3 86.1 L54.0 86.2 L54.8 86.4 L55.6 86.6 L56.3 86.7 L57.1 86.9 L57.9 87.1 L58.6 87.3 L59.4 87.4 L60.2 87.6 L60.9 87.8 L61.7 88.0 L62.5 88.2 L63.2 88.5 L64.0 88.7 L64.8 88.9 L65.5 89.2 L66.3 89.4 L67.1 89.7 L67.8 89.9 L68.6 90.2 L69.4 90.5 L70.1 90.8 L70.9 91.1 L71.7 91.4 L72.4 91.8 L73.2 92.1 L74.0 92.5 L74.7 92.8 L75.5 93.2 L76.3 93.7 L77.0 94.1 L77.8 94.5 L78.6 95.0 L79.3 95.5 L80.1 96.0 L80.9 96.6 L81.6 97.2 L82.4 97.8 L83.2 98.5 L83.9 99.1 L84.7 99.9 L85.5 100.7 L86.2 101.5 L87.0 102.4 L87.8 103.3 L88.5 104.3 L89.3 105.4 L90.1 106.6 L90.8 107.8 L91.6 109.2 L92.4 110.7 L93.1 112.3 L93.9 114.1 L94.7 116.0 L95.4 118.2 L96.2 120.6 L97.0 123.3 L97.7 126.3 L98.5 129.7 L99.3 133.6 L100.0 138.1 L100.8 143.4 L101.6 149.6 L102.3 157.1 L103.1 166.2 L103.9 177.6 L104.6 192.3 L105.4 211.8 L106.2 239.2 M113.8 -89.2 L114.6 -61.8 L115.4 -42.3 L116.1 -27.6 L116.9 -16.2 L117.7 -7.1 L118.4 0.4 L119.2 6.6 L120.0 11.9 L120.7 16.4 L121.5 20.3 L122.3 23.7 L123.0 26.7 L123.8 29.4 L124.6 31.8 L125.3 34.0 L126.1 35.9 L126.9 37.7 L127.6 39.3 L128.4 40.8 L129.2 42.2 L129.9 43.4 L130.7 44.6 L131.5 45.7 L132.2 46.7 L133.0 47.6 L133.8 48.5 L134.5 49.4 L135.3 50.1 L136.1 50.9 L136.8 51.5 L137.6 52.2 L138.4 52.8 L139.1 53.4 L139.9 54.0 L140.7 54.5 L141.4 55.0 L142.2 55.5 L143.0 55.9 L143.7 56.3 L144.5 56.8 L145.3 57.2 L146.0 57.5 L146.8 57.9 L147.6 58.2 L148.3 58.6 L149.1 58.9 L149.9 59.2 L150.6 59.5 L151.4 59.8 L152.2 60.1 L152.9 60.3 L153.7 60.6 L154.5 60.8 L155.2 61.1 L156.0 61.3 L156.8 61.5 L157.5 61.8 L158.3 62.0 L159.1 62.2 L159.8 62.4 L160.6 62.6 L161.4 62.7 L162.1 62.9 L162.9 63.1 L163.7 63.3 L164.4 63.4 L165.2 63.6 L166.0 63.8 L166.7 63.9 L167.5 64.1 L168.3 64.2 L169.0 64.3 L169.8 64.5 L170.6 64.6 L171.3 64.7 L172.1 64.9 L172.9 65.0 L173.6 65.1 L174.4 65.2 L175.2 65.3 L175.9 65.5 L176.7 65.6 L177.5 65.7 L178.2 65.8 L179.0 65.9 L179.8 66.0 L180.5 66.1 L181.3 66.2 L182.1 66.3 L182.8 66.4 L183.6 66.5 L184.4 66.5 L185.1 66.6 L185.9 66.7 L186.7 66.8 L187.4 66.9 L188.2 67.0 L189.0 67.0 L189.7 67.1 L190.5 67.2 L191.3 67.3 L192.0 67.3 L192.8 67.4 L193.6 67.5 L194.3 67.5 L195.1 67.6 L195.9 67.7 L196.6 67.7 L197.4 67.8 L198.2 67.9 L198.9 67.9 L199.7 68.0 L200.5 68.0 L201.2 68.1 L202.0 68.2\" stroke-width=\"2\"/><line x1=\"128.4\" y1=\"40.8\" x2=\"128.4\" y2=\"75.0\" stroke=\"currentColor\" stroke-dasharray=\"3 3\" stroke-opacity=\".6\"/>\n        <line x1=\"128.4\" y1=\"40.8\" x2=\"110.0\" y2=\"40.8\" stroke=\"currentColor\" stroke-dasharray=\"3 3\" stroke-opacity=\".6\"/>\n        <circle cx=\"128.4\" cy=\"40.8\" r=\"2.6\" fill=\"currentColor\" stroke=\"none\"/><text x=\"134.4\" y=\"33.8\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"start\" font-size=\"10\">(1, 3)</text></svg>"
+      },
+      {
+        "type": "choice",
+        "stem": "若点 A(−2, m) 在反比例函数 y = 6/x 的图象上，则 m 的值为（ ）",
+        "explain": "把 x = −2，y = m 代入 y = 6/x，得 m = 6 ÷ (−2) = −3。",
+        "level": 1,
+        "options": [
+          "3",
+          "−3",
+          "12",
+          "−12"
+        ],
+        "answer": "B"
+      },
+      {
+        "type": "choice",
+        "stem": "若反比例函数 y = (k − 1)/x 的图象位于第一、三象限，则 k 的取值范围是（ ）",
+        "explain": "反比例函数 y = a/x 的图象位于第一、三象限时，比例系数 a > 0。这里 a = k − 1，所以 k − 1 > 0，解得 k > 1。",
+        "level": 2,
+        "options": [
+          "k > 1",
+          "k < 1",
+          "k > 0",
+          "k < −1"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "choice",
+        "stem": "已知点 A(−2, y₁)、B(1, y₂)、C(3, y₃) 都在反比例函数 y = −6/x 的图象上，则 y₁、y₂、y₃ 的大小关系是（ ）",
+        "explain": "分别代入求值：x = −2 时 y₁ = −6 ÷ (−2) = 3；x = 1 时 y₂ = −6 ÷ 1 = −6；x = 3 时 y₃ = −6 ÷ 3 = −2。因为 −6 < −2 < 3，所以 y₂ < y₃ < y₁。",
+        "level": 3,
+        "options": [
+          "y₁ < y₂ < y₃",
+          "y₂ < y₃ < y₁",
+          "y₃ < y₂ < y₁",
+          "y₂ < y₁ < y₃"
+        ],
+        "answer": "B"
+      },
+      {
+        "type": "choice",
+        "stem": "直线 y = x 与反比例函数 y = k/x（k > 0）的图象交于 A、B 两点，若 AB = 4√2，则 k 的值为（ ）",
+        "explain": "联立 y = x 与 y = k/x，得 x² = k。因为 k > 0，所以 x = ±√k，两交点为 A(√k, √k)、B(−√k, −√k)。AB = √[(2√k)² + (2√k)²] = √(8k) = 2√(2k)。由 2√(2k) = 4√2 得 √(2k) = 2√2，两边平方得 2k = 8，所以 k = 4。",
+        "level": 4,
+        "options": [
+          "2",
+          "4",
+          "8",
+          "16"
+        ],
+        "answer": "B",
+        "tag": "几何"
+      },
+      {
+        "type": "fill",
+        "stem": "已知反比例函数 y = k/x 的图象经过点 (3, 4)，当 x = 6 时，y = ______",
+        "explain": "把 (3, 4) 代入 y = k/x，得 k = 3×4 = 12，所以 y = 12/x。当 x = 6 时，y = 12 ÷ 6 = 2。",
+        "level": 2,
+        "answers": [
+          "2"
+        ]
       }
     ]
   },
@@ -146,6 +335,71 @@ export const mathQuizExtra = [
         "answer": "B",
         "tag": "几何",
         "fig": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 150\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Georgia, serif\" font-size=\"11\"><rect x=\"70\" y=\"40\" width=\"60\" height=\"60\"/><text x=\"62\" y=\"36\" fill=\"currentColor\" stroke=\"none\">A</text><text x=\"134\" y=\"36\" fill=\"currentColor\" stroke=\"none\">B</text><text x=\"134\" y=\"114\" fill=\"currentColor\" stroke=\"none\">C</text><text x=\"62\" y=\"114\" fill=\"currentColor\" stroke=\"none\">D</text><line x1=\"70\" y1=\"100\" x2=\"100\" y2=\"100\" stroke-width=\"2\"/><text x=\"96\" y=\"114\" fill=\"currentColor\" stroke=\"none\">E</text><line x1=\"70\" y1=\"40\" x2=\"100\" y2=\"100\"/><line x1=\"130\" y1=\"40\" x2=\"160\" y2=\"30\"/><line x1=\"70\" y1=\"40\" x2=\"160\" y2=\"30\"/><text x=\"156\" y=\"26\" fill=\"currentColor\" stroke=\"none\">F</text><line x1=\"100\" y1=\"100\" x2=\"160\" y2=\"30\"/></svg>"
+      },
+      {
+        "type": "choice",
+        "stem": "将点 (1, −2) 绕原点逆时针旋转 90° 后，得到的点的坐标是（ ）",
+        "explain": "点 (x, y) 绕原点逆时针旋转 90° 后得到 (−y, x)。把 x = 1，y = −2 代入，得 (−(−2), 1)，即 (2, 1)。",
+        "level": 1,
+        "options": [
+          "(2, 1)",
+          "(−2, −1)",
+          "(−2, 1)",
+          "(1, 2)"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "choice",
+        "stem": "正五边形绕它的中心旋转，能与自身重合的最小旋转角度是（ ）",
+        "explain": "正 n 边形绕中心旋转 360°/n 的整数倍时能与自身重合，最小旋转角度为 360°/n。正五边形的最小旋转角度为 360° ÷ 5 = 72°。",
+        "level": 2,
+        "options": [
+          "36°",
+          "45°",
+          "72°",
+          "144°"
+        ],
+        "answer": "C"
+      },
+      {
+        "type": "choice",
+        "stem": "将 △ABC 绕点 A 顺时针旋转 60° 得到 △AB′C′，点 B 的对应点为 B′。若 AB = 5，则 BB′ 的长为（ ）",
+        "explain": "由旋转的性质得 AB′ = AB = 5，且旋转角 ∠BAB′ = 60°。所以 △ABB′ 是顶角为 60° 的等腰三角形，即等边三角形，故 BB′ = AB = 5。",
+        "level": 3,
+        "options": [
+          "5",
+          "10",
+          "2.5",
+          "5√3"
+        ],
+        "answer": "A",
+        "tag": "几何"
+      },
+      {
+        "type": "choice",
+        "stem": "在 Rt△ABC 中，∠C = 90°，AC = 4，BC = 3，将 △ABC 绕点 B 旋转 90° 得到 △A′BC′，连接 AA′，则 AA′ 的长为（ ）",
+        "explain": "由勾股定理得 AB = √(4² + 3²) = 5。由旋转的性质得 BA′ = BA = 5，且旋转角 ∠ABA′ = 90°。在 Rt△ABA′ 中，AA′ = √(AB² + BA′²) = √(5² + 5²) = 5√2。",
+        "level": 4,
+        "options": [
+          "5",
+          "5√2",
+          "7",
+          "10"
+        ],
+        "answer": "B",
+        "tag": "几何"
+      },
+      {
+        "type": "fill",
+        "stem": "从 6:00 到 6:20，钟面上的分针绕钟面中心旋转了 ______ 度",
+        "explain": "钟面一周为 360°，分针 60 分钟旋转一周，每分钟旋转 360° ÷ 60 = 6°。从 6:00 到 6:20 经过 20 分钟，分针旋转了 6° × 20 = 120°。",
+        "level": 2,
+        "answers": [
+          "120",
+          "120°"
+        ],
+        "tag": "趣味"
       }
     ]
   },
@@ -181,6 +435,70 @@ export const mathQuizExtra = [
         "answer": "B",
         "tag": "几何",
         "fig": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 150\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Georgia, serif\" font-size=\"12\"><circle cx=\"110\" cy=\"74\" r=\"48\"/>\n    <line x1=\"110\" y1=\"74\" x2=\"68.4\" y2=\"98.0\"/>\n    <line x1=\"110\" y1=\"74\" x2=\"151.6\" y2=\"98.0\"/>\n    <line x1=\"109.99999999999999\" y1=\"26\" x2=\"68.4\" y2=\"98.0\"/>\n    <line x1=\"109.99999999999999\" y1=\"26\" x2=\"151.6\" y2=\"98.0\"/>\n    <path d=\"M123.0 74 A13,13 0 0 0 98.7 80.5\" stroke-width=\"1.2\"/>\n    <text x=\"98.0\" y=\"37.0\" fill=\"currentColor\" stroke=\"none\" text-anchor=\"end\" font-size=\"9.5\">60°</text>\n    <circle cx=\"110\" cy=\"74\" r=\"2.2\" fill=\"currentColor\" stroke=\"none\"/>\n    <text x=\"116.0\" y=\"69.0\" fill=\"currentColor\" stroke=\"none\">O</text><text x=\"56.4\" y=\"103.0\" fill=\"currentColor\" stroke=\"none\">A</text><text x=\"155.6\" y=\"103.0\" fill=\"currentColor\" stroke=\"none\">B</text><text x=\"106.0\" y=\"20.0\" fill=\"currentColor\" stroke=\"none\">C</text>\n  </svg>"
+      },
+      {
+        "type": "choice",
+        "stem": "三角形的外心是（ ）",
+        "explain": "三角形外心到三角形三个顶点的距离相等，是三边垂直平分线的交点；三条角平分线的交点是三角形的内心。",
+        "level": 1,
+        "options": [
+          "三条中线的交点",
+          "三条高线的交点",
+          "三边垂直平分线的交点",
+          "三条角平分线的交点"
+        ],
+        "answer": "C"
+      },
+      {
+        "type": "choice",
+        "stem": "四边形 ABCD 内接于 ⊙O，若 ∠B = 65°，则 ∠D 的度数为（ ）",
+        "explain": "圆内接四边形的对角互补，所以 ∠B + ∠D = 180°，∠D = 180° − 65° = 115°。",
+        "level": 2,
+        "options": [
+          "65°",
+          "115°",
+          "25°",
+          "125°"
+        ],
+        "answer": "B",
+        "tag": "几何"
+      },
+      {
+        "type": "choice",
+        "stem": "已知一个扇形的弧长为 6π cm，面积为 15π cm²，则这个扇形的半径是（ ）",
+        "explain": "扇形面积公式 S = 1/2 lr（l 为弧长，r 为半径）。由 15π = 1/2 × 6π × r，得 3πr = 15π，所以 r = 5 cm。",
+        "level": 3,
+        "options": [
+          "5 cm",
+          "3 cm",
+          "10 cm",
+          "6 cm"
+        ],
+        "answer": "A"
+      },
+      {
+        "type": "choice",
+        "stem": "在半径为 4 的 ⊙O 中，弦 AB = 4√2，点 C 是 ⊙O 上一点（不与 A、B 重合），则 ∠ACB 的度数为（ ）",
+        "explain": "连接 OA、OB。因为 OA = OB = 4，AB = 4√2，所以 OA² + OB² = 16 + 16 = 32 = AB²，故 ∠AOB = 90°。当点 C 在优弧 AB 上时，∠ACB 所对弧为 AB，∠ACB = 1/2 ∠AOB = 45°；当点 C 在劣弧 AB 上时，∠ACB 所对弧为优弧 AB，∠ACB = 1/2 × (360° − 90°) = 135°。所以 ∠ACB 的度数为 45° 或 135°。",
+        "level": 4,
+        "options": [
+          "45°",
+          "135°",
+          "45° 或 135°",
+          "60° 或 120°"
+        ],
+        "answer": "C",
+        "tag": "几何"
+      },
+      {
+        "type": "fill",
+        "stem": "一个扇形的圆心角为 120°，半径为 3，则这个扇形的面积为 ______π",
+        "explain": "扇形面积 S = (n/360) × πr²，其中 n = 120，r = 3。所以 S = (120/360) × π × 3² = 1/3 × 9π = 3π。",
+        "level": 2,
+        "answers": [
+          "3",
+          "3π"
+        ]
       }
     ]
   },
@@ -215,6 +533,70 @@ export const mathQuizExtra = [
         ],
         "answer": "B",
         "tag": "几何"
+      },
+      {
+        "type": "choice",
+        "stem": "若直线 l 与 ⊙O 相切，⊙O 的半径为 6，则圆心 O 到直线 l 的距离为（ ）",
+        "explain": "直线与圆相切时，圆心到直线的距离等于圆的半径，所以距离为 6。",
+        "level": 1,
+        "options": [
+          "3",
+          "6",
+          "12",
+          "不能确定"
+        ],
+        "answer": "B"
+      },
+      {
+        "type": "choice",
+        "stem": "一个正多边形的中心角为 45°，则这个正多边形的边数是（ ）",
+        "explain": "正 n 边形的中心角为 360°/n。由 360°/n = 45° 得 n = 360 ÷ 45 = 8，所以这个正多边形是正八边形。",
+        "level": 2,
+        "options": [
+          "6",
+          "8",
+          "10",
+          "12"
+        ],
+        "answer": "B"
+      },
+      {
+        "type": "choice",
+        "stem": "在 Rt△ABC 中，∠C = 90°，AC = 9，BC = 12，则 △ABC 的内切圆半径为（ ）",
+        "explain": "由勾股定理得斜边 AB = √(9² + 12²) = 15。直角三角形内切圆半径 r = (两条直角边之和 − 斜边) ÷ 2 = (9 + 12 − 15) ÷ 2 = 3。",
+        "level": 3,
+        "options": [
+          "3",
+          "4",
+          "2.5",
+          "6"
+        ],
+        "answer": "A",
+        "tag": "几何"
+      },
+      {
+        "type": "choice",
+        "stem": "PA 切 ⊙O 于点 A，AB 是 ⊙O 的一条弦，若 ∠PAB = 40°，则 ∠AOB 的度数为（ ）",
+        "explain": "因为 PA 切 ⊙O 于点 A，所以 OA ⊥ PA，∠OAP = 90°，从而 ∠OAB = 90° − ∠PAB = 90° − 40° = 50°。又 OA = OB，所以 ∠OBA = ∠OAB = 50°，在 △OAB 中，∠AOB = 180° − 50° − 50° = 80°。",
+        "level": 3,
+        "options": [
+          "40°",
+          "80°",
+          "100°",
+          "140°"
+        ],
+        "answer": "B",
+        "tag": "几何"
+      },
+      {
+        "type": "fill",
+        "stem": "PA、PB 分别切 ⊙O 于点 A、B，若 ∠APB = 50°，则 ∠AOB = ______°",
+        "explain": "由切线性质得 OA ⊥ PA，OB ⊥ PB，所以 ∠OAP = ∠OBP = 90°。在四边形 OAPB 中，∠AOB = 360° − 90° − 90° − 50° = 130°。",
+        "level": 2,
+        "answers": [
+          "130",
+          "130°"
+        ]
       }
     ]
   }

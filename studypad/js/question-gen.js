@@ -93,6 +93,29 @@ function buildFill(data) {
   };
 }
 
+function gcd2(a, b) {
+  a = Math.abs(a); b = Math.abs(b);
+  while (b) { const t = a % b; a = b; b = t; }
+  return a || 1;
+}
+function fracStr(n, d) {
+  if (d < 0) { n = -n; d = -d; }
+  const g = gcd2(n, d);
+  n /= g; d /= g;
+  return d === 1 ? String(n) : `${n}/${d}`;
+}
+function piTerm(numr, denr) {
+  const g = gcd2(numr, denr);
+  let n = numr / g, d = denr / g;
+  if (d === 1) return n === 1 ? 'π' : `${n}π`;
+  return `${n === 1 ? '' : n}π/${d}`;
+}
+function factorStr(p, q) {
+  const part = x => (x >= 0 ? `(x + ${x})` : `(x − ${-x})`);
+  return `${part(p)}${part(q)}`;
+}
+const comb2 = n => n * (n - 1) / 2;
+
 // ---------- 模板注册表 ----------
 export const generatorRegistry = { math: [] };
 
@@ -476,6 +499,456 @@ const ADVANCED_TEMPLATES = [
 
 for (const tpl of MATH_TEMPLATES) registerQuestionGenerator('math', tpl);
 for (const tpl of ADVANCED_TEMPLATES) registerQuestionGenerator('math', tpl);
+
+// ---------- 扩充模板：方程应用、函数性质、概率、圆、坐标与代数基础 ----------
+const EXTRA_TEMPLATES = [
+  {
+    id: 'eqDirectSquare', level: 1, tag: '一元二次方程',
+    build(rng) {
+      const a = randInt(rng, -4, 4);
+      const b = randInt(rng, 1, 6);
+      const p = -a + b, q = -a - b;
+      const fmt = (x, y) => `x₁ = ${num(x)}，x₂ = ${num(y)}`;
+      return buildChoice(rng, {
+        stem: `方程 (x ${a >= 0 ? '+' : '−'} ${Math.abs(a)})² = ${b * b} 的解是（ ）`,
+        correct: fmt(p, q),
+        wrongs: [fmt(p, p), fmt(q, q), fmt(-p, -q), fmt(p + 1, q + 1), fmt(p - 1, q - 1), fmt(-p, q)],
+        explain: `解：开平方得 x ${a >= 0 ? '+' : '−'} ${Math.abs(a)} = ±${b}，\n所以 x₁ = ${num(p)}，x₂ = ${num(q)}。`,
+        level: 1, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'eqCompletingSquare', level: 2, tag: '一元二次方程',
+    build(rng) {
+      const h = pickNonZero(rng, -5, 5);
+      const k = randInt(rng, -6, 6);
+      const b = 2 * h, c = h * h + k;
+      return buildChoice(rng, {
+        stem: `将二次三项式 ${quadExpr(1, b, c)} 配方为 (x + h)² + k 的形式，则 h、k 的值是（ ）`,
+        correct: `h = ${num(h)}，k = ${num(k)}`,
+        wrongs: [
+          `h = ${num(-h)}，k = ${num(k)}`,
+          `h = ${num(h)}，k = ${num(-k)}`,
+          `h = ${num(2 * h)}，k = ${num(k)}`,
+          `h = ${num(h)}，k = ${num(c)}`,
+          `h = ${num(-h)}，k = ${num(-k)}`,
+        ],
+        explain: `解：${quadExpr(1, b, c)} = x² + ${num(b)}x + (${num(h)})² + ${num(k)}\n= (x ${h >= 0 ? '+' : '−'} ${Math.abs(h)})² ${k >= 0 ? '+' : '−'} ${Math.abs(k)}，\n所以 h = ${num(h)}，k = ${num(k)}。`,
+        level: 2, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'eqDiscParam', level: 3, tag: '一元二次方程',
+    build(rng) {
+      const h = randInt(rng, 1, 6);
+      const lim = h * h;
+      const b = -2 * h;
+      const options = [`k < ${lim}`, `k > ${lim}`, `k ≤ ${lim}`, `k ≥ ${lim}`];
+      return buildChoice(rng, {
+        stem: `关于 x 的一元二次方程 ${quadExpr(1, b, 0).replace(/\+ 0$|− 0$/, '')} + k = 0 有两个不相等的实数根，则 k 的取值范围是（ ）`,
+        correct: options[0],
+        wrongs: options.slice(1),
+        explain: `解：Δ = (${num(b)})² − 4 × 1 × k = ${4 * lim} − 4k。\n因为方程有两个不相等的实数根，所以 Δ > 0，即 ${4 * lim} − 4k > 0，解得 k < ${lim}。`,
+        level: 3, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'vietaSumSquares', level: 2, tag: '一元二次方程',
+    build(rng) {
+      let p, q;
+      do { p = pickNonZero(rng, -5, 5); q = pickNonZero(rng, -5, 5); } while (p === q || Math.abs(p) === Math.abs(q));
+      const b = -(p + q), c = p * q;
+      const ans = p * p + q * q;
+      return buildChoice(rng, {
+        stem: `设 x₁、x₂ 是方程 ${quadExpr(1, b, c)} = 0 的两个根，则 x₁² + x₂² 的值为（ ）`,
+        correct: String(ans),
+        wrongs: [String((p + q) * (p + q)), String((p + q) * (p + q) - c), String((p - q) * (p - q)), String(c), String(-b)],
+        explain: `解：由韦达定理，x₁ + x₂ = ${num(p + q)}，x₁x₂ = ${num(c)}。\nx₁² + x₂² = (x₁ + x₂)² − 2x₁x₂ = (${num(p + q)})² − 2 × (${num(c)}) = ${ans}。`,
+        level: 2, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'vietaReciprocal', level: 2, tag: '一元二次方程',
+    build(rng) {
+      let p, q;
+      do { p = pickNonZero(rng, -5, 5); q = pickNonZero(rng, -5, 5); } while (p === q || Math.abs(p) === Math.abs(q) || p + q === 0 || Math.abs(p + q) === Math.abs(p * q));
+      const sum = p + q, prod = p * q;
+      const b = -sum, c = prod;
+      return buildChoice(rng, {
+        stem: `设 x₁、x₂ 是方程 ${quadExpr(1, b, c)} = 0 的两个根，则 1/x₁ + 1/x₂ 的值为（ ）`,
+        correct: fracStr(sum, prod),
+        wrongs: [fracStr(prod, sum), String(sum), String(prod), fracStr(-sum, prod), fracStr(sum, -prod)],
+        explain: `解：由韦达定理，x₁ + x₂ = ${fracStr(sum, 1)}，x₁x₂ = ${fracStr(prod, 1)}。\n1/x₁ + 1/x₂ = (x₁ + x₂)/(x₁x₂) = ${fracStr(sum, 1)} ÷ ${fracStr(prod, 1)} = ${fracStr(sum, prod)}。`,
+        level: 2, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'quadGrowthRate', level: 3, tag: '一元二次方程',
+    build(rng) {
+      const specs = [[100, 10, 121], [100, 20, 144], [80, 25, 125], [40, 50, 90], [200, 10, 242], [200, 20, 288], [64, 25, 100]];
+      const [a, r, b] = pick(rng, specs);
+      return buildFill({
+        stem: `某厂第一年的产量为 ${a} 万件，第三年的产量为 ${b} 万件。设年平均增长率为 x，则 x = ______`,
+        answers: [`${r}%`, String(r), String(r / 100)],
+        wordSpec: { value: r, unit: '%', display: `${r}%`, nonNegative: true },
+        explain: `解：根据题意列方程 ${a}(1 + x)² = ${b}。\n(1 + x)² = ${fracStr(b, a)}，因为 1 + x > 0，所以 1 + x = ${(100 + r) / 100}，\n解得 x = ${r}%（负值舍去）。`,
+        level: 3, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'quadAreaRoad', level: 3, tag: '一元二次方程',
+    build(rng) {
+      const specs = [[30, 20, 2], [25, 16, 1], [18, 12, 2], [24, 18, 2], [20, 15, 1], [36, 24, 3]];
+      const [L, W, x] = pick(rng, specs);
+      const remain = (L - x) * (W - x);
+      return buildFill({
+        stem: `一块长 ${L} 米、宽 ${W} 米的矩形空地，在空地上修建两条互相垂直、分别与边平行且宽度均为 x 米的小路，剩余部分的面积为 ${remain} 平方米，则小路的宽为 ______ 米。`,
+        answers: [String(x), `${x}米`],
+        wordSpec: { value: x, unit: '米', display: `${x} 米`, positive: true, max: W },
+        explain: `解：剩余部分可拼成一个长为 (${L} − x) 米、宽为 (${W} − x) 米的矩形，\n列方程 (${L} − x)(${W} − x) = ${remain}，\n整理得 x² − ${L + W}x + ${L * W - remain} = 0，解得 x₁ = ${x}，x₂ = ${L + W - x}（不合题意舍去），\n所以小路的宽为 ${x} 米。`,
+        level: 3, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'quadHandshake', level: 2, tag: '一元二次方程',
+    build(rng) {
+      const n = randInt(rng, 5, 12);
+      const m = n * (n - 1) / 2;
+      return buildFill({
+        stem: `某班同学聚会，每两人都握手一次，共握手 ${m} 次。设参加聚会的同学有 x 人，则 x = ______`,
+        answers: [String(n), `${n}人`],
+        wordSpec: { value: n, unit: '人', display: `${n} 人`, integer: true, positive: true, min: 2 },
+        explain: `解：每两人握手一次，x 人共握手 x(x − 1)/2 次。\n列方程 x(x − 1)/2 = ${m}，即 x² − x − ${2 * m} = 0，\n解得 x₁ = ${n}，x₂ = ${1 - n}（舍去），所以参加聚会的同学有 ${n} 人。`,
+        level: 2, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'quadInfection', level: 2, tag: '一元二次方程',
+    build(rng) {
+      const x = randInt(rng, 4, 9);
+      const y = 1 + x + x * x;
+      return buildFill({
+        stem: `有一个人患了流感，经过两轮传染后共有 ${y} 人患流感。若每轮传染中平均一个人传染 x 个人，则 x = ______`,
+        answers: [String(x), `${x}人`],
+        wordSpec: { value: x, unit: '人', display: `${x} 人`, integer: true, positive: true },
+        explain: `解：第一轮后共有 (1 + x) 人患病，第二轮后共有 1 + x + x(1 + x) = (1 + x)² 人患病。\n列方程 (1 + x)² = ${y}，解得 x₁ = ${x}，x₂ = ${-x - 2}（舍去），所以 x = ${x}。`,
+        level: 2, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'quadSalesProfit', level: 3, tag: '一元二次方程',
+    build(rng) {
+      const x = randInt(rng, 1, 4);
+      const profit = 20 * (100 - x * x);
+      return buildFill({
+        stem: `某商品每件进价 40 元，售价 50 元时每周可卖出 200 件。若每件降价 1 元，每周可多卖出 20 件。要使每周利润达到 ${profit} 元，每件应降价 x 元，则 x = ______`,
+        answers: [`${x}`, `${x}元`],
+        wordSpec: { value: x, unit: '元', display: `${x} 元`, positive: true, max: 10 },
+        explain: `解：设每件降价 x 元，则每件利润为 (10 − x) 元，每周销量为 (200 + 20x) 件。\n列方程 (10 − x)(200 + 20x) = ${profit}，\n整理得 x² = ${100 - profit / 20}，解得 x = ${x}（负值舍去）。\n所以每件应降价 ${x} 元。`,
+        level: 3, tag: '一元二次方程',
+      });
+    },
+  },
+  {
+    id: 'parabolaTranslate', level: 2, tag: '二次函数',
+    build(rng) {
+      const a = pick(rng, [1, -1, 2]);
+      const h = randInt(rng, -3, 3), k = randInt(rng, -3, 3);
+      const m = randInt(rng, 1, 3), n = randInt(rng, 1, 3);
+      return buildChoice(rng, {
+        stem: `将抛物线 y = ${vertexForm(a, h, k)} 向左平移 ${m} 个单位长度，再向下平移 ${n} 个单位长度，所得抛物线的解析式为（ ）`,
+        correct: `y = ${vertexForm(a, h - m, k - n)}`,
+        wrongs: [
+          `y = ${vertexForm(a, h + m, k - n)}`,
+          `y = ${vertexForm(a, h - m, k + n)}`,
+          `y = ${vertexForm(a, h + m, k + n)}`,
+          `y = ${vertexForm(a, h - m, k - n + 1)}`,
+        ],
+        explain: `解：抛物线平移遵循“左加右减、上加下减”。\n向左平移 ${m} 个单位，括号内 x 变为 x + ${m}；向下平移 ${n} 个单位，常数项减 ${n}。\n所得解析式为 y = ${vertexForm(a, h - m, k - n)}。`,
+        level: 2, tag: '二次函数',
+      });
+    },
+  },
+  {
+    id: 'parabolaVertexForm', level: 2, tag: '二次函数',
+    build(rng) {
+      const h = pickNonZero(rng, -4, 4), k = randInt(rng, -4, 4);
+      const b = -2 * h, c = h * h + k;
+      return buildChoice(rng, {
+        stem: `将二次函数 y = ${quadExpr(1, b, c)} 配方成顶点式，结果是（ ）`,
+        correct: `y = ${vertexForm(1, h, k)}`,
+        wrongs: [
+          `y = ${vertexForm(1, -h, k)}`,
+          `y = ${vertexForm(1, h, -k)}`,
+          `y = ${vertexForm(1, h, k + 1)}`,
+          `y = ${vertexForm(2, h, k)}`,
+          `y = ${vertexForm(1, -h, -k)}`,
+        ],
+        explain: `解：${quadExpr(1, b, c)} = x² + ${num(b)}x + (${num(h)})² + ${num(k)}\n= (x ${h >= 0 ? '+' : '−'} ${Math.abs(h)})² ${k >= 0 ? '+' : '−'} ${Math.abs(k)}，\n所以顶点式为 y = ${vertexForm(1, h, k)}。`,
+        level: 2, tag: '二次函数',
+      });
+    },
+  },
+  {
+    id: 'parabolaMonotonic', level: 2, tag: '二次函数',
+    build(rng) {
+      const a = pick(rng, [1, 2, -1, -2]);
+      const h = randInt(rng, -3, 3);
+      const answer = a > 0 ? '增大' : '减小';
+      const opts = ['增大', '减小', '先增大后减小', '保持不变'];
+      return buildChoice(rng, {
+        stem: `对于二次函数 y = ${vertexForm(a, h, 0)}，当 x > ${num(h)} 时，y 随 x 的增大而（ ）`,
+        correct: answer,
+        wrongs: opts.filter(x => x !== answer),
+        explain: `解：该抛物线对称轴为直线 x = ${num(h)}，开口${a > 0 ? '向上' : '向下'}。\n当 x > ${num(h)} 时，在对称轴右侧，y 随 x 的增大而${answer}。`,
+        level: 2, tag: '二次函数',
+      });
+    },
+  },
+  {
+    id: 'parabolaRange', level: 2, tag: '二次函数',
+    build(rng) {
+      const h = randInt(rng, -2, 2), k = randInt(rng, -3, 3);
+      const p = h + randInt(rng, -3, 3);
+      const q = p + randInt(rng, 1, 4);
+      const f = x => (x - h) * (x - h) + k;
+      const minVal = (h >= p && h <= q) ? k : (h < p ? f(p) : f(q));
+      const fmax = Math.max(f(p), f(q));
+      return buildChoice(rng, {
+        stem: `当 ${num(p)} ≤ x ≤ ${num(q)} 时，二次函数 y = ${vertexForm(1, h, k)} 的最小值为（ ）`,
+        correct: String(minVal),
+        wrongs: [String(k), String(f(p)), String(f(q)), String(fmax), String(minVal + 1), String(minVal + 2), String(minVal - 1)],
+        explain: `解：抛物线开口向上，对称轴为 x = ${num(h)}，顶点坐标为 (${num(h)}, ${num(k)})。\n${h >= p && h <= q ? `对称轴在区间 [${num(p)}, ${num(q)}] 内，最小值为顶点纵坐标 ${minVal}。` : h < p ? `区间在对称轴右侧，y 随 x 增大而增大，x = ${num(p)} 时取最小值 ${minVal}。` : `区间在对称轴左侧，y 随 x 增大而减小，x = ${num(q)} 时取最小值 ${minVal}。`}`,
+        level: 2, tag: '二次函数',
+      });
+    },
+  },
+  {
+    id: 'inverseQuadrant', level: 1, tag: '反比例函数',
+    build(rng) {
+      const k = pickNonZero(rng, -8, 8);
+      const all = ['第一、三象限', '第二、四象限', '第一、二象限', '第三、四象限'];
+      const correct = k > 0 ? all[0] : all[1];
+      return buildChoice(rng, {
+        stem: `反比例函数 y = ${k}/x 的图象位于（ ）`,
+        correct,
+        wrongs: all.filter(x => x !== correct),
+        explain: `解：反比例函数 y = k/x 中，k = ${k} ${k > 0 ? '> 0' : '< 0'}，所以图象位于${correct}。`,
+        level: 1, tag: '反比例函数',
+      });
+    },
+  },
+  {
+    id: 'inverseMonotonic', level: 1, tag: '反比例函数',
+    build(rng) {
+      const k = pickNonZero(rng, -8, 8);
+      const ans = k > 0 ? '减小' : '增大';
+      const opts = ['减小', '增大', '先减小后增大', '保持不变'];
+      return buildChoice(rng, {
+        stem: `对于反比例函数 y = ${k}/x，在每一个象限内，y 随 x 的增大而（ ）`,
+        correct: ans,
+        wrongs: opts.filter(x => x !== ans),
+        explain: `解：k = ${k}，当 k > 0 时，在每一个象限内 y 随 x 的增大而减小；当 k < 0 时，在每一个象限内 y 随 x 的增大而增大。\n所以本题填“${ans}”。`,
+        level: 1, tag: '反比例函数',
+      });
+    },
+  },
+  {
+    id: 'inverseArea', level: 2, tag: '反比例函数',
+    build(rng) {
+      const k = pick(rng, [2, 4, 6, 8, 10, 12]);
+      const ans = k / 2;
+      return buildChoice(rng, {
+        stem: `点 P 是反比例函数 y = ${k}/x 图象上一点，过点 P 作 PA ⊥ x 轴于点 A，则 △POA 的面积为（ ）`,
+        correct: String(ans),
+        wrongs: [String(k), String(2 * k), String(k / 4), String(ans + 1), String(k + 2)],
+        explain: `解：设 P(x, y)，则 xy = ${k}。\nS△POA = ½ × OA × PA = ½ |xy| = ½ × ${k} = ${ans}。`,
+        level: 2, tag: '反比例函数',
+      });
+    },
+  },
+  {
+    id: 'probSimple', level: 1, tag: '概率初步',
+    build(rng) {
+      const r = randInt(rng, 2, 7), w = randInt(rng, 1, 5);
+      const total = r + w;
+      return buildChoice(rng, {
+        stem: `不透明袋子里有 ${r} 个红球和 ${w} 个白球，它们除颜色外都相同。随机摸出一个球，摸到红球的概率是（ ）`,
+        correct: fracStr(r, total),
+        wrongs: [fracStr(w, total), fracStr(r, w), fracStr(1, total), fracStr(r, total + 1), fracStr(w, r)],
+        explain: `解：袋中共有 ${total} 个球，其中红球 ${r} 个，摸到红球的概率为 ${fracStr(r, total)}。`,
+        level: 1, tag: '概率初步',
+      });
+    },
+  },
+  {
+    id: 'probTwoBalls', level: 2, tag: '概率初步',
+    build(rng) {
+      const specs = [[2, 2], [3, 1], [3, 2], [4, 2], [2, 1], [4, 1]];
+      const [a, b] = pick(rng, specs);
+      const total = a + b;
+      const ways = comb2(total);
+      const same = comb2(a) + comb2(b);
+      return buildChoice(rng, {
+        stem: `不透明袋子里有 ${a} 个红球和 ${b} 个白球，它们除颜色外都相同。从中同时摸出两个球，则两个球颜色相同的概率是（ ）`,
+        correct: fracStr(same, ways),
+        wrongs: [fracStr(a, total), fracStr(b, total), fracStr(1, total), fracStr(1, 2), fracStr(2, 3), fracStr(1, 3), fracStr(a * b, ways), fracStr(1, 4), fracStr(3, 4), fracStr(1, 5)],
+        explain: `解：共有 ${total} 个球，同时摸出两个球的方法数为 C(${total},2) = ${ways} 种。\n两个球同色的方法数为 C(${a},2) + C(${b},2) = ${comb2(a)} + ${comb2(b)} = ${same} 种。\n所以概率为 ${same}/${ways} = ${fracStr(same, ways)}。`,
+        level: 2, tag: '概率初步',
+      });
+    },
+  },
+  {
+    id: 'circleArcLength', level: 2, tag: '圆',
+    build(rng) {
+      const r = pick(rng, [3, 4, 6, 8, 10, 12]);
+      const n = pick(rng, [60, 90, 120, 180]);
+      const ans = piTerm(r * n, 180);
+      return buildChoice(rng, {
+        stem: `在半径为 ${r} 的圆中，${n}° 的圆心角所对的弧长为（ ）`,
+        correct: ans,
+        wrongs: [piTerm(r * n, 90), piTerm(r * n, 360), piTerm(r * r * n, 360), piTerm(2 * r * n, 180), piTerm(r * n, 60)],
+        explain: `解：弧长公式 l = nπr/180 = ${n} × π × ${r} / 180 = ${ans}。`,
+        level: 2, tag: '圆',
+      });
+    },
+  },
+  {
+    id: 'circleSectorArea', level: 2, tag: '圆',
+    build(rng) {
+      const r = pick(rng, [3, 4, 6, 8, 10, 12]);
+      const n = pick(rng, [60, 90, 120, 180]);
+      const ans = piTerm(r * r * n, 360);
+      return buildChoice(rng, {
+        stem: `在半径为 ${r} 的圆中，圆心角为 ${n}° 的扇形的面积为（ ）`,
+        correct: ans,
+        wrongs: [piTerm(r * r * n, 180), piTerm(r * r * n, 720), piTerm(r * n, 180), piTerm(r * r * n, 90), piTerm(r * r * n, 240)],
+        explain: `解：扇形面积公式 S = nπr²/360 = ${n} × π × ${r}² / 360 = ${ans}。`,
+        level: 2, tag: '圆',
+      });
+    },
+  },
+  {
+    id: 'circleCyclicQuad', level: 1, tag: '圆',
+    build(rng) {
+      let A = randInt(rng, 55, 125);
+      if (A === 90) A = 80;
+      const ans = 180 - A;
+      return buildChoice(rng, {
+        stem: `四边形 ABCD 内接于 ⊙O，若 ∠A = ${A}°，则 ∠C 的度数是（ ）`,
+        correct: `${ans}°`,
+        wrongs: [`${A}°`, `${90 + A}°`, `${360 - A}°`, `${Math.abs(90 - A)}°`, `${2 * A}°`],
+        explain: `解：圆内接四边形的对角互补，所以 ∠A + ∠C = 180°。\n∠C = 180° − ${A}° = ${ans}°。`,
+        level: 1, tag: '圆',
+      });
+    },
+  },
+  {
+    id: 'pointCircleRelation', level: 1, tag: '圆',
+    build(rng) {
+      const r = randInt(rng, 3, 8);
+      const mode = pick(rng, [-1, 0, 1]);
+      const d = mode < 0 ? r - 1 : mode === 0 ? r : r + 1;
+      const labels = ['点在圆内', '点在圆上', '点在圆外', '无法确定'];
+      const correct = mode < 0 ? labels[0] : mode === 0 ? labels[1] : labels[2];
+      return buildChoice(rng, {
+        stem: `已知 ⊙O 的半径为 ${r}，点 P 到圆心 O 的距离 OP = ${d}，则点 P 与 ⊙O 的位置关系是（ ）`,
+        correct,
+        wrongs: labels.filter(x => x !== correct),
+        explain: `解：比较 OP 与半径 r：OP = ${d}，r = ${r}。\n${mode < 0 ? 'OP < r，点在圆内。' : mode === 0 ? 'OP = r，点在圆上。' : 'OP > r，点在圆外。'}`,
+        level: 1, tag: '圆',
+      });
+    },
+  },
+  {
+    id: 'lineCircleRelation', level: 1, tag: '圆',
+    build(rng) {
+      const r = randInt(rng, 3, 8);
+      const mode = pick(rng, [-1, 0, 1]);
+      const d = mode < 0 ? r - 1 : mode === 0 ? r : r + 1;
+      const labels = ['相交', '相切', '相离', '无法确定'];
+      const correct = mode < 0 ? labels[0] : mode === 0 ? labels[1] : labels[2];
+      return buildChoice(rng, {
+        stem: `已知 ⊙O 的半径为 ${r}，圆心 O 到直线 l 的距离为 ${d}，则直线 l 与 ⊙O 的位置关系是（ ）`,
+        correct,
+        wrongs: labels.filter(x => x !== correct),
+        explain: `解：圆心到直线的距离 d = ${d}，半径 r = ${r}。\n${mode < 0 ? 'd < r，直线与圆相交。' : mode === 0 ? 'd = r，直线与圆相切。' : 'd > r，直线与圆相离。'}`,
+        level: 1, tag: '圆',
+      });
+    },
+  },
+  {
+    id: 'symmetryOrigin', level: 1, tag: '坐标与旋转',
+    build(rng) {
+      const a = pickNonZero(rng, -6, 6), b = pickNonZero(rng, -6, 6);
+      const pt = (x, y) => `(${num(x)}, ${num(y)})`;
+      return buildChoice(rng, {
+        stem: `在平面直角坐标系中，点 P${pt(a, b)} 关于原点对称的点的坐标是（ ）`,
+        correct: pt(-a, -b),
+        wrongs: [pt(a, -b), pt(-a, b), pt(b, a), pt(-b, a), pt(a + 1, b)],
+        explain: `解：关于原点对称的点的横、纵坐标都互为相反数，所以点 (${num(a)}, ${num(b)}) 关于原点的对称点为 (${num(-a)}, ${num(-b)})。`,
+        level: 1, tag: '坐标与旋转',
+      });
+    },
+  },
+  {
+    id: 'rotateCoord', level: 2, tag: '坐标与旋转',
+    build(rng) {
+      const a = pickNonZero(rng, -6, 6), b = pickNonZero(rng, -6, 6);
+      const ccw = rng() < 0.5;
+      const pt = (x, y) => `(${num(x)}, ${num(y)})`;
+      const ans = ccw ? pt(-b, a) : pt(b, -a);
+      return buildChoice(rng, {
+        stem: `将点 P${pt(a, b)} 绕原点 O ${ccw ? '逆时针' : '顺时针'}旋转 90° 后得到点 P′，则点 P′ 的坐标是（ ）`,
+        correct: ans,
+        wrongs: [pt(b, -a), pt(-b, a), pt(-a, -b), pt(a, -b), pt(b, a), pt(a + 1, b), pt(a, b + 1), pt(-a, b)],
+        explain: `解：绕原点旋转 90°，${ccw ? '逆时针' : '顺时针'}旋转时坐标变化规律为 ${ccw ? '(x, y) → (−y, x)' : '(x, y) → (y, −x)'}。\n所以点 (${num(a)}, ${num(b)}) 旋转后为 ${ans}。`,
+        level: 2, tag: '坐标与旋转',
+      });
+    },
+  },
+  {
+    id: 'factorizeQuadratic', level: 1, tag: '代数基础',
+    build(rng) {
+      let p, q;
+      do { p = pickNonZero(rng, -5, 5); q = pickNonZero(rng, -5, 5); } while (p === q || Math.abs(p) === Math.abs(q));
+      return buildChoice(rng, {
+        stem: `把多项式 ${quadExpr(1, p + q, p * q)} 分解因式，结果是（ ）`,
+        correct: factorStr(p, q),
+        wrongs: [factorStr(-p, -q), factorStr(p, -q), factorStr(-p, q), `(x + ${p + q})(x + ${p * q})`, `(x + ${p})(x + ${q + 1})`],
+        explain: `解：因为 (${num(p)}) + (${num(q)}) = ${num(p + q)}，(${num(p)}) × (${num(q)}) = ${num(p * q)}，\n所以 ${quadExpr(1, p + q, p * q)} = ${factorStr(p, q)}。`,
+        level: 1, tag: '代数基础',
+      });
+    },
+  },
+  {
+    id: 'sqrtSimplify', level: 1, tag: '代数基础',
+    build(rng) {
+      const a = randInt(rng, 2, 6);
+      const b = pick(rng, [2, 3, 5, 6, 7, 10]);
+      const rad = a * a * b;
+      return buildChoice(rng, {
+        stem: `化简：√${rad} =（ ）`,
+        correct: `${a}√${b}`,
+        wrongs: [`${a * a}√${b}`, `${a}√${b * b}`, `${a * b}`, `√${a * b}`, `${a}√${b + 1}`],
+        explain: `解：√${rad} = √(${a}² × ${b}) = ${a}√${b}。`,
+        level: 1, tag: '代数基础',
+      });
+    },
+  },
+];
+
+for (const tpl of EXTRA_TEMPLATES) registerQuestionGenerator('math', tpl);
+
 
 // ---------- 统一抽取入口 ----------
 export function getGenerators(subject = 'math') {

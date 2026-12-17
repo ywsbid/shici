@@ -4,11 +4,14 @@ import { mathExamples } from './data-math-examples-extra.js';
 import { chemUnits } from './data-chemistry.js';
 import { grammarTopics } from './data-grammar.js';
 import { generateMathQuestions, getGenerators } from './question-gen.js';
+import { judgeWordProblem } from './word-problem.js';
+import { judgeChemCard, chemCheckSummary } from './chem-check.js';
+import { artsSubjects } from './data-arts.js';
 import { mountTools } from './tools.js';
 import { syllableHint, pronTips, scoreLevelLabel } from './pron-check.js';
 import { analyzeSpeech, encodeWav, comparePronAudio } from './pron-audio.js';
 import { formulaInfo as chemFormulaInfo, REACTION_LIBRARY } from './chem-reactor.js';
-import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, markGrammarDone, clearWrongDone, resetRecords, loadPronRecords, savePronAttempt, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft, loadFocusDays } from './store.js';
+import { loadProgress, markLearned, markDictation, markWeak, loadFavorites, toggleFavorite, loadWrong, loadToday, loadStreak, loadSettings, saveSettings, exportData, importData, clearSaved, loadDailyGoal, STAGE, setTotalWords, loadRecentDays, useLibrary, loadStudyState, saveStudyState, clearStudyState, snapshotRecord, restoreRecord, undoWrong, undoDailyLearned, saveProgressRecord, addWrong, removeWrong, markMathDone, markGrammarDone, clearWrongDone, resetRecords, loadPronRecords, savePronAttempt, loadPapers, addPaper, loadDrafts, saveDraft, loadPaperConfig, savePaperConfig, loadWrongDone, markWrongDone, restoreWrongDone, loadPaperDraft, savePaperDraft, clearPaperDraft, loadFocusDays, loadSentenceRecords } from './store.js';
 
 // 科目注册表：每个科目有自己的单元与条目；条目统一字段 en(正面) / cn(背面)
 // 把 mathQuiz 转到和英语一样的 units 结构（仅用于首页科目卡片统计）
@@ -75,11 +78,53 @@ const UPCOMING_GRADES = [
 // 规划中的学科（占位，暂未开放；不含生物、地理）
 // 后续按「单元/知识点/题目」结构与现有 data-* 一致接入，id 前缀不要与现有 u/m/g/c 冲突
 const UPCOMING_SUBJECTS = [
-  { id: 'cn', name: '语文', mark: '语', plan: '古诗文 · 现代文阅读 · 名著导读' },
-  { id: 'physics', name: '物理', mark: '物', plan: '力学 · 电学 · 实验探究' },
   { id: 'history', name: '历史', mark: '史', plan: '时间线 · 事件 · 材料题' },
   { id: 'politics', name: '道法', mark: '道', plan: '知识点 · 时政 · 简答题' },
 ];
+
+function renderArtsSubject(id, backTo = renderSubjects) {
+  const sj = artsSubjects[id];
+  if (!sj) return renderSubjects();
+  resetCleanups();
+  refreshStats();
+  setTop(sj.name, '资料速查 · 暂不含练习', backTo);
+  app.pageRemember = false;
+  const view = el(`
+    <section class="view arts-view">
+      <div class="search-wrap">
+        <input class="search-input" id="artsSearch" placeholder="搜索${esc(sj.name)}资料（篇目 / 作者 / 关键词）" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div id="artsList"></div>
+    </section>
+  `);
+  const input = view.querySelector('#artsSearch');
+  const list = view.querySelector('#artsList');
+  const paint = () => {
+    const q = input.value.trim().toLowerCase();
+    let html = '';
+    for (const g of sj.groups) {
+      const items = g.items.filter(it => !q || [it.title, it.author, it.tag, it.body, it.note].join(' ').toLowerCase().includes(q));
+      if (!items.length) continue;
+      html += `<div class="section-label"><h2>${esc(g.title)}</h2><span class="tiny">${items.length} 条</span></div>
+        <div class="card">
+          ${items.map(it => `
+            <details class="arts-item">
+              <summary>
+                <span class="arts-title">${esc(it.title)}</span>
+                <span class="arts-meta">${esc(it.author)} · ${esc(it.tag)}</span>
+              </summary>
+              <div class="arts-body">${esc(it.body).replace(/\n/g, '<br>')}</div>
+              ${it.note ? `<div class="arts-note"><b>提示</b>${esc(it.note)}</div>` : ''}
+            </details>`).join('')}
+        </div>`;
+    }
+    list.innerHTML = html || '<div class="empty" style="padding:30px 0">没有找到相关资料</div>';
+  };
+  input.addEventListener('input', paint);
+  paint();
+  show(view);
+  showTabbar('learn');
+}
 
 let curSubjectId = 'en';
 const subject = () => SUBJECTS[curSubjectId];
@@ -136,8 +181,8 @@ const app = {
 };
 
 // 当前版本（与 android/app/build.gradle 和根目录 version.json 保持一致；安卓里优先读原生包版本）
-const APP_VERSION_NAME = '2.18';
-const APP_VERSION_CODE = 17;
+const APP_VERSION_NAME = '2.19';
+const APP_VERSION_CODE = 18;
 const UPDATE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/ywsbid/shici/main/version.json',
   'https://cdn.jsdelivr.net/gh/ywsbid/shici@main/version.json',
@@ -145,6 +190,17 @@ const UPDATE_MANIFEST_URLS = [
 
 // 更新日志（新→旧）
 const CHANGELOG = [
+  {
+    version: 'v2.19', date: '2026-12-17', title: '内容全面扩充、化学判断与应用题引擎、英语学习闭环', items: [
+      '数学自动出题模板从 23 个扩到 51 个：新增直接开平方、配方法、判别式含参、韦达定理、增长率/面积/利润/握手/传染应用、二次函数平移与最值、反比例性质、概率、圆、坐标旋转、因式分解、二次根式等；自动出题菜单按 11 个知识点分组',
+      '数学静态题库新增 30 题（209 → 239），英语语法题库新增 32 题（56 → 88），化学题库新增 15 题（25 → 40，24 选择 + 16 简答/实验/计算）',
+      '新增化学简答自动判断引擎：按答案要点匹配关键词、方程式、数值和单位，显示命中/缺失要点并自动判定，不再只能自查',
+      '新增应用题判断引擎：支持单位换算、百分数与小数互通、中文数字/分数、整数/正数/范围约束与错误原因提示，已接入 5 个应用类自动出题模板',
+      '语文、物理资料页正式开放：古诗文、名著、文言实词、现代文阅读、写作方法、易错字词，物理热学/电学/电与磁/实验专题/公式速查，共 73 条可搜索资料',
+      '英语录音与造句入口扩展：背词卡片、单词详情、英语科目页、听音选义结果页、错题本均可跟读或造句',
+      '学习报告新增造句练习统计与发音待提高词；学习页新增每日一句；随机题目工具新增化学随机题与化学简答',
+    ],
+  },
   {
     version: 'v2.18', date: '2026-12-16', title: '自定义设置、学科年级规划占位、发音评分与造句引擎完善', items: [
       '设置新增「自定义主题色」：推荐色 + 取色器任意选色，深浅色模式自动调整亮度',
@@ -1058,11 +1114,13 @@ function homeDrawerEnd(dx, quick) {
 function bindSubjectItems(root) {
   root.querySelectorAll('.subject-item').forEach(b => {
     b.addEventListener('click', () => {
-      curSubjectId = b.dataset.subject;
+      const sid = b.dataset.subject;
+      if (artsSubjects[sid]) { renderArtsSubject(sid); return; }
+      curSubjectId = sid;
       app.study = null;
       app.dictation = null;
-      if (b.dataset.subject === 'math') renderMathSubject();
-      else if (b.dataset.subject === 'chem') renderChemSubject();
+      if (sid === 'math') renderMathSubject();
+      else if (sid === 'chem') renderChemSubject();
       else renderSubject();
     });
   });
@@ -1077,6 +1135,14 @@ function gradePlanHtml() {
 }
 
 function subjectGridHtml() {
+  const arts = Object.values(artsSubjects).map(sj => `
+      <button class="subj-card subject-item" data-subject="${sj.id}">
+        <span class="subj-mark">${esc(sj.mark)}</span>
+        <span class="subj-name">${esc(sj.name)}</span>
+        <span class="subj-pct subj-soon-tag">资料</span>
+        <span class="subj-bar"><i style="width:0%"></i></span>
+        <span class="subj-meta">${esc(sj.desc)}</span>
+      </button>`).join('');
   const soon = UPCOMING_SUBJECTS.map(sj => `
       <button class="subj-card soon" type="button" disabled aria-disabled="true" title="${esc(sj.plan)}">
         <span class="subj-mark">${esc(sj.mark)}</span>
@@ -1098,7 +1164,7 @@ function subjectGridHtml() {
         <span class="subj-bar"><i style="width:${pct}%"></i></span>
         <span class="subj-meta">${k}/${t} ${sj.wordLabel}</span>
       </button>`;
-  }).join('') + soon;
+  }).join('') + arts + soon;
 }
 
 function renderHome() {
@@ -1285,6 +1351,36 @@ function renderHome() {
 }
 
 // ---------- 学习 Tab ----------
+function dailyLineHtml() {
+  const pool = [];
+  for (const u of SUBJECTS.en.units) {
+    for (const w of u.words) {
+      if (w.ex && w.exCn) pool.push({ tag: '英语', text: w.ex, sub: w.exCn });
+    }
+  }
+  try {
+    for (const g of (artsSubjects.cn && artsSubjects.cn.groups) || []) {
+      if (g.title.includes('古诗')) {
+        for (const it of g.items || []) {
+          const line = String(it.body || '').split('\n')[0].replace(/…….*$/, '').slice(0, 70);
+          if (line) pool.push({ tag: '语文', text: line, sub: `${it.title} · ${it.author}` });
+        }
+      }
+    }
+  } catch {}
+  if (!pool.length) return '';
+  const d = new Date();
+  const key = `${d.getFullYear()}${d.getMonth() + 1}${d.getDate()}`;
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  const it = pool[h % pool.length];
+  return `<div class="card daily-line">
+    <span class="daily-line-tag">今日一句 · ${esc(it.tag)}</span>
+    <div class="daily-line-text">${esc(it.text)}</div>
+    <div class="daily-line-sub">${esc(it.sub || '')}</div>
+  </div>`;
+}
+
 function renderSubjects() {
   resetCleanups();
   refreshStats();
@@ -1298,6 +1394,7 @@ function renderSubjects() {
         <div><b>${today.math || 0}</b><span>今日数学</span></div>
         <div><b>${streak}</b><span>连续天数</span></div>
       </div>
+      ${dailyLineHtml()}
       <div class="section-label"><h2>科目</h2><span class="tiny">${CURRENT_GRADE}</span></div>
       <div class="subject-grid">${subjectGridHtml()}</div>
       <div class="section-label"><h2>年级</h2><span class="tiny">更多年级规划中</span></div>
@@ -1497,7 +1594,11 @@ function renderWrongBook(backTo = backToTab) {
                 <div><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph)}</span></div>
                 <div class="cn">${esc(w.cn)}</div>
               </div>
-              <button class="wrong-review-btn" data-id="${w.id}" aria-label="标记已掌握">标为已掌握</button>
+              <div class="wrong-word-acts">
+                <button class="text-btn wb-pron-btn" data-id="${w.id}">跟读</button>
+                <button class="text-btn wb-sent-btn" data-id="${w.id}">造句</button>
+                <button class="wrong-review-btn" data-id="${w.id}" aria-label="标记已掌握">标为已掌握</button>
+              </div>
             </div>`).join('')}
         </div>
         <div style="margin-top:12px"><button class="btn ghost" id="wbEnStart">开始默写这 ${enWords.length} 个错词</button></div>
@@ -1633,6 +1734,16 @@ function renderWrongBook(backTo = backToTab) {
     applyWbSearch();
   });
   if (wrongBookQuery) applyWbSearch();
+  view.querySelectorAll('.wb-pron-btn').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const w = allEn.find(x => x.id === b.dataset.id);
+    if (w) startPronTrain([w], '单词跟读', () => renderWrongBook(backTo));
+  }));
+  view.querySelectorAll('.wb-sent-btn').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const w = allEn.find(x => x.id === b.dataset.id);
+    if (w) tools.renderSentenceTool({ word: w, backTo: () => renderWrongBook(backTo) });
+  }));
   view.querySelectorAll('.wrong-review-btn').forEach(b => {
     b.addEventListener('click', e => {
       e.stopPropagation();
@@ -2126,10 +2237,17 @@ function renderMathSubject() {
   view.querySelector('#mathExamples').addEventListener('click', renderMathExamples);
   view.querySelector('#mathGen').addEventListener('click', () => {
     openPickSheet('自动出题', [
+      { label: '混合练习 · 10 题', desc: '各知识点随机，基础到挑战都有', on: false, onToggle: () => startGeneratedMathQuiz(10, 'mixed') },
+      { label: '快速热身 · 5 题', desc: '基础题为主', on: false, onToggle: () => startGeneratedMathQuiz(5, 'basic') },
+      { label: '一元二次方程 · 8 题', desc: '解法、判别式、韦达定理、增长/面积/利润/握手/传染应用', on: false, onToggle: () => startGeneratedMathQuiz(8, 'eq') },
+      { label: '二次函数 · 8 题', desc: '顶点式、平移、增减性、区间最值', on: false, onToggle: () => startGeneratedMathQuiz(8, 'quad') },
+      { label: '反比例函数 · 6 题', desc: '图象象限、增减性、面积模型', on: false, onToggle: () => startGeneratedMathQuiz(6, 'inverse') },
+      { label: '概率初步 · 6 题', desc: '摸球、同时摸球、简单概率计算', on: false, onToggle: () => startGeneratedMathQuiz(6, 'prob') },
+      { label: '圆 · 6 题', desc: '弧长、扇形面积、圆内接四边形、点线位置关系', on: false, onToggle: () => startGeneratedMathQuiz(6, 'circle') },
+      { label: '坐标与旋转 · 6 题', desc: '原点对称、绕原点旋转 90° 坐标', on: false, onToggle: () => startGeneratedMathQuiz(6, 'coord') },
+      { label: '代数基础 · 6 题', desc: '因式分解、二次根式化简', on: false, onToggle: () => startGeneratedMathQuiz(6, 'algebra') },
       { label: '几何挑战 · 6 题', desc: '垂径、圆周角、内切圆、切线、旋转综合（挑战难度）', on: false, onToggle: () => startGeneratedMathQuiz(6, 'geo') },
       { label: '函数综合 · 5 题', desc: '二次函数 / 反比例函数综合题（挑战难度）', on: false, onToggle: () => startGeneratedMathQuiz(5, 'func') },
-      { label: '混合练习 · 10 题', desc: '各章随机，基础到挑战都有', on: false, onToggle: () => startGeneratedMathQuiz(10, 'mixed') },
-      { label: '快速热身 · 5 题', desc: '基础题为主', on: false, onToggle: () => startGeneratedMathQuiz(5, 'basic') },
     ], { onClose: () => {} });
   });
 
@@ -2174,9 +2292,16 @@ function startMathQuiz(questions, label, opt = {}) {
   renderMathQuestion();
 }
 
-// 自动出题预设：混合 / 几何挑战 / 函数综合 / 基础热身
+// 自动出题预设：综合 + 按知识点分组
 const GEN_PRESETS = {
   mixed: { label: '混合练习', opts: {} },
+  eq: { label: '一元二次方程', opts: { tags: ['一元二次方程'] } },
+  quad: { label: '二次函数', opts: { tags: ['二次函数'] } },
+  inverse: { label: '反比例函数', opts: { tags: ['反比例函数'] } },
+  prob: { label: '概率初步', opts: { tags: ['概率初步'] } },
+  circle: { label: '圆', opts: { tags: ['圆'] } },
+  coord: { label: '坐标与旋转', opts: { tags: ['坐标与旋转'] } },
+  algebra: { label: '代数基础', opts: { tags: ['代数基础'] } },
   geo: { label: '几何挑战', opts: { level: 4, tags: ['几何', '旋转'] } },
   func: { label: '函数综合', opts: { level: 4, tags: ['二次函数', '反比例函数'] } },
   basic: { label: '基础热身', opts: { level: 1 } },
@@ -2225,6 +2350,9 @@ function answerKeys(x) {
 }
 
 function judgeMathFill(item, mine) {
+  if (item && item.wordSpec) {
+    try { return judgeWordProblem(mine, item.wordSpec).correct; } catch {}
+  }
   const given = answerKeys(mine);
   const accept = item.answers || [];
   const acceptKeys = new Set();
@@ -2275,7 +2403,7 @@ function renderMathQuestion() {
   if (q.index >= q.list.length) { renderMathResult(); return; }
   const item = q.list[q.index];
   const isFill = item.type === 'fill';
-  const isWord = isFill && item.tag === '应用题';
+  const isWord = isFill && (item.tag === '应用题' || !!item.wordSpec);
   const answered = q.chosen !== null;
   const correct = answered && (isFill ? q.chosen === '__right__' : q.chosen === item.answer);
   setTop(q.wrongMode ? '错题重练' : q.label, `第 ${q.index + 1}/${q.list.length} 题`, () => q.backTo());
@@ -2335,6 +2463,12 @@ function renderMathQuestion() {
           ${isWord && q.work ? `<div class="work-saved"><b>你的解题过程</b><pre>${esc(q.work)}</pre></div>` : ''}
           <div class="quiz-feedback ${correct ? 'ok' : 'bad'}">
             <div class="qf-mark">${correct ? '✓ 答对了' : (q.chosen === '__skipped__' ? '看了答案' : '✗ 答错了')} <span class="qf-answer">正确答案 ${esc(isFill ? (item.answers || [])[0] : item.answer)}</span></div>
+            ${(isFill && item.wordSpec && !correct && q.chosen && q.chosen !== '__skipped__') ? (() => {
+              try {
+                const diag = judgeWordProblem(q.chosen, item.wordSpec);
+                return diag.issues.length ? `<div class="qf-word-issues">${diag.issues.map(x => `<div class="qf-word-issue"><b>${esc(x.title)}</b>${x.detail ? `：${esc(x.detail)}` : ''}</div>`).join('')}</div>` : '';
+              } catch { return ''; }
+            })() : ''}
             ${item.explain ? `<div class="qf-explain">${esc(prettyMath(item.explain))}</div>` : ''}
           </div>
           <div style="margin-top:16px">
@@ -2623,7 +2757,10 @@ function renderListenResult() {
               <div><span class="en">${esc(r.word.en)}</span><span class="ph">${esc(r.word.ph)}</span></div>
               <div class="cn">${esc(r.word.cn)}</div>
             </div>
-            <button class="speak listen-again-speak" data-en="${esc(r.word.en)}" aria-label="播放发音">${ICON.sound}</button>
+            <div class="listen-wrong-acts">
+              <button class="text-btn listen-again-pron" data-id="${esc(r.word.id)}">跟读</button>
+              <button class="speak listen-again-speak" data-en="${esc(r.word.en)}" aria-label="播放发音">${ICON.sound}</button>
+            </div>
           </div>`).join('')
           : '<div class="row"><div class="grow"><div class="name">全部答对，听力不错。</div></div></div>'}
       </div>
@@ -2634,6 +2771,10 @@ function renderListenResult() {
     </section>
   `);
   view.querySelectorAll('.listen-again-speak').forEach(b => b.addEventListener('click', () => speak(b.dataset.en)));
+  view.querySelectorAll('.listen-again-pron').forEach(b => b.addEventListener('click', () => {
+    const w = wrong.map(r => r.word).find(x => x.id === b.dataset.id);
+    if (w) startPronTrain([w], '单词跟读', () => renderListenResult());
+  }));
   view.querySelector('#listenAgain').addEventListener('click', () => startListenQuiz(st.pool, st.backTo));
   view.querySelector('#listenBack').addEventListener('click', () => { const b = st.backTo; listenState = null; b(); });
   show(view);
@@ -3511,7 +3652,7 @@ function renderChemSubject() {
 
 function startChemQuiz(questions, label, backTo) {
   if (!Array.isArray(questions) || !questions.length) { toast('这里还没有题目'); return; }
-  chemQuizState = { list: questions.slice(), index: 0, label, backTo: backTo || renderChemSubject, chosen: null, revealed: false, results: [], cardText: '' };
+  chemQuizState = { list: questions.slice(), index: 0, label, backTo: backTo || renderChemSubject, chosen: null, revealed: false, results: [], cardText: '', checkRes: null };
   renderChemQuestion();
 }
 
@@ -3557,17 +3698,34 @@ function renderChemQuestion() {
       ` : `
         ${st.revealed ? `
           ${st.cardText && st.cardText.trim() ? `<div class="chem-my-answer"><span class="tiny">我的答案</span><div>${esc(st.cardText.trim())}</div></div>` : ''}
+          ${st.checkRes ? `
+            <div class="quiz-feedback ${st.checkRes.ok ? 'ok' : 'bad'} chem-check-box">
+              <div class="qf-mark">${esc(chemCheckSummary(st.checkRes))}</div>
+              ${st.checkRes.hit && st.checkRes.hit.length ? `<div class="chem-check-hit"><span class="tiny">已答到</span>${st.checkRes.hit.map(x => `<span class="chem-check-chip">${esc(x)}</span>`).join('')}</div>` : ''}
+              ${st.checkRes.missing && st.checkRes.missing.length ? `<div class="chem-check-miss"><span class="tiny">还缺</span>${st.checkRes.missing.map(x => `<div class="chem-check-miss-line">${esc(x)}</div>`).join('')}</div>` : ''}
+            </div>
+          ` : ''}
           <div class="quiz-feedback ok chem-answer">
             <div class="qf-mark">答案要点</div>
             <div class="qf-explain">${esc(chemFmt(q.answer))}</div>
           </div>
-          <div class="chem-self-row">
-            <button class="btn ghost" id="chemNotSure">没把握</button>
-            <button class="btn primary" id="chemGotIt">我答对了</button>
-          </div>
+          ${st.checkRes && !st.checkRes.manual ? `
+            <div class="chem-self-row">
+              ${!st.checkRes.ok ? `<button class="btn ghost" id="chemRetry">再改一改</button><button class="btn ghost" id="chemGotIt">我答对了</button>` : ''}
+              <button class="btn primary" id="chemAutoNext">${st.checkRes.ok ? '答对了，下一题' : '下一题'}</button>
+            </div>
+          ` : `
+            <div class="chem-self-row">
+              <button class="btn ghost" id="chemNotSure">没把握</button>
+              <button class="btn primary" id="chemGotIt">我答对了</button>
+            </div>
+          `}
         ` : `
-          ${app.settings.cardInput !== false ? `<textarea class="search-input chem-card-input" id="chemCardInput" rows="3" placeholder="先写下你的答案或思路（可对照答案要点自评）">${esc(st.cardText || '')}</textarea>` : ''}
-          <div class="chem-card-acts"><button class="btn primary" id="chemReveal">查看答案要点</button></div>
+          ${app.settings.cardInput !== false ? `<textarea class="search-input chem-card-input" id="chemCardInput" rows="3" placeholder="写下你的答案（检查后自动匹配要点；也可直接看答案）">${esc(st.cardText || '')}</textarea>` : ''}
+          <div class="chem-card-acts">
+            <button class="btn primary" id="chemCheck">检查答案</button>
+            <button class="btn ghost" id="chemReveal">直接看要点</button>
+          </div>
           <div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>
         `}
       `}
@@ -3589,16 +3747,32 @@ function renderChemQuestion() {
     });
   } else {
     view.querySelector('#chemCardInput')?.addEventListener('input', e => { st.cardText = e.target.value; });
-    view.querySelector('#chemReveal')?.addEventListener('click', () => { st.cardText = view.querySelector('#chemCardInput')?.value ?? st.cardText; st.revealed = true; renderChemQuestion(); });
-    view.querySelector('#chemGotIt')?.addEventListener('click', () => {
-      recordChemOutcome(q, true); pushResult(true, ''); st.index += 1; st.revealed = false; st.chosen = null; st.cardText = ''; renderChemQuestion();
+    const advance = (correct) => {
+      recordChemOutcome(q, correct);
+      pushResult(correct, st.cardText || '');
+      st.index += 1; st.revealed = false; st.chosen = null; st.cardText = ''; st.checkRes = null;
+      renderChemQuestion();
+    };
+    view.querySelector('#chemCheck')?.addEventListener('click', () => {
+      st.cardText = view.querySelector('#chemCardInput')?.value ?? st.cardText;
+      if (!String(st.cardText || '').trim()) { toast('先写下你的答案再检查'); return; }
+      const res = judgeChemCard(st.cardText, q);
+      if (res.manual) { st.revealed = true; st.checkRes = null; renderChemQuestion(); return; }
+      st.checkRes = res;
+      st.revealed = true;
+      renderChemQuestion();
     });
-    view.querySelector('#chemNotSure')?.addEventListener('click', () => {
-      recordChemOutcome(q, false); pushResult(false, ''); st.index += 1; st.revealed = false; st.chosen = null; st.cardText = ''; renderChemQuestion();
+    view.querySelector('#chemReveal')?.addEventListener('click', () => {
+      st.cardText = view.querySelector('#chemCardInput')?.value ?? st.cardText;
+      st.checkRes = null; st.revealed = true; renderChemQuestion();
     });
+    view.querySelector('#chemAutoNext')?.addEventListener('click', () => advance(!!st.checkRes.ok));
+    view.querySelector('#chemGotIt')?.addEventListener('click', () => advance(true));
+    view.querySelector('#chemNotSure')?.addEventListener('click', () => advance(false));
+    view.querySelector('#chemRetry')?.addEventListener('click', () => { st.revealed = false; st.checkRes = null; renderChemQuestion(); });
   }
-  view.querySelector('#chemNext')?.addEventListener('click', () => { st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; renderChemQuestion(); });
-  view.querySelector('#chemJump')?.addEventListener('click', () => { pushResult(null, ''); st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; renderChemQuestion(); });
+  view.querySelector('#chemNext')?.addEventListener('click', () => { st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; st.checkRes = null; renderChemQuestion(); });
+  view.querySelector('#chemJump')?.addEventListener('click', () => { pushResult(null, ''); st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; st.checkRes = null; renderChemQuestion(); });
   show(view);
 }
 
@@ -3709,6 +3883,11 @@ function renderSubject() {
           <div class="grow"><div class="name">发音跟读</div><div class="meta">录音分析音量、节奏、音高 · 一组 10 词</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
+        <button class="row" id="sentenceEntry">
+          <div class="unit-badge">Aa</div>
+          <div class="grow"><div class="name">英语造句</div><div class="meta">随机抽一个词，写句子并检查语法</div></div>
+          <div class="chev">${ICON.chev}</div>
+        </button>
       </div>
 
       <div class="search-wrap">
@@ -3787,6 +3966,11 @@ function renderSubject() {
   view.querySelector('#grammarEntry').addEventListener('click', () => renderGrammarList());
   view.querySelector('#listenQuiz').addEventListener('click', () => startListenQuiz(allWords(), () => renderSubject()));
   view.querySelector('#pronEntry').addEventListener('click', () => startPronTrain(allWords(), '全部单元', () => renderSubject()));
+  view.querySelector('#sentenceEntry').addEventListener('click', () => {
+    const pool = allWords();
+    const w = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+    tools.renderSentenceTool({ word: w, backTo: () => renderSubject() });
+  });
   view.querySelector('#learn').addEventListener('click', () => renderStudySetup());
   view.querySelector('#dictate').addEventListener('click', renderDictateSetup);
   view.querySelector('#continue')?.addEventListener('click', () => {
@@ -3820,6 +4004,18 @@ function renderStats(backTo = renderMe) {
   const focusDays = loadFocusDays(7);
   const focusToday = focusDays[focusDays.length - 1] || { seconds: 0, sessions: 0 };
   const focusWeekSec = focusDays.reduce((a, d) => a + d.seconds, 0);
+  const pronRecs = loadPronRecords();
+  const sentRecs = loadSentenceRecords();
+  const sentList = Object.values(sentRecs);
+  const sentTries = sentList.reduce((a, x) => a + (x.tries || 0), 0);
+  const sentBest = sentList.length ? Math.max(...sentList.map(x => x.best || 0)) : 0;
+  const sentErr = {};
+  sentList.forEach(x => Object.entries(x.issues || {}).forEach(([k, v]) => { sentErr[k] = (sentErr[k] || 0) + v; }));
+  const sentTop = Object.entries(sentErr).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const pronWeak = enWords
+    .filter(w => pronRecs[w.id] && (pronRecs[w.id].tries || 0) > 0 && (pronRecs[w.id].best || 0) < 70)
+    .sort((a, b) => (pronRecs[a.id].best || 0) - (pronRecs[b.id].best || 0))
+    .slice(0, 5);
 
   const enPct = enWords.length ? Math.round((enKnown / enWords.length) * 100) : 0;
   const mathPct = mathTotal ? Math.round((mathRight / mathTotal) * 100) : 0;
@@ -3918,6 +4114,27 @@ function renderStats(backTo = renderMe) {
         </div>
       </div>
 
+      ${sentTries ? `
+      <div class="section-label"><h2>造句练习</h2><span class="tiny">已记录 ${sentTries} 次</span></div>
+      <div class="card" style="padding:14px 16px 12px">
+        <div class="dist-legend">
+          <span>练习 <b>${sentTries} 次</b></span>
+          <span>最高分 <b>${sentBest}</b></span>
+          <span>练过词 <b>${sentList.length}</b></span>
+        </div>
+        ${sentTop.length ? `<div class="sent-top-err"><span class="tiny">常见问题</span>${sentTop.map(([k, v]) => `<span class="sent-err-chip">${esc(k)} ×${v}</span>`).join('')}</div>` : ''}
+      </div>
+      ` : ''}
+      ${pronWeak.length ? `
+      <div class="section-label"><h2>发音待提高</h2><span class="tiny">最近跟读低于 70 分的词</span></div>
+      <div class="card" style="padding:12px 14px 12px">
+        <div class="pron-weak-list">
+          ${pronWeak.map(w => `<div class="pron-weak-row"><span class="en">${esc(w.en)}</span><span class="ph">${esc(w.ph || '')}</span><b>${Math.round(pronRecs[w.id].best || 0)} 分</b></div>`).join('')}
+        </div>
+        <button class="btn ghost" id="pronWeakStart" style="margin-top:10px;height:38px;font-size:12.5px">再跟读这 ${pronWeak.length} 个词</button>
+      </div>
+      ` : ''}
+
       <div class="week-heading">
         <h2>近 7 天</h2>
         <div class="tiny week-today">${today.learned || today.dictated || today.math || today.grammar ? `今天：${today.learned ? `学 ${today.learned} 词 ` : ''}${today.dictated ? `默写 ${today.dictated}${acc !== null ? `（${acc}%）` : ''} ` : ''}${today.math ? `数学 ${today.math} 题${mathAcc !== null ? `（${mathAcc}%）` : ''} ` : ''}${today.grammar ? `语法 ${today.grammar} 题${grammarAcc !== null ? `（${grammarAcc}%）` : ''}` : ''}` : '今天还没有学习记录'}</div>
@@ -3986,6 +4203,9 @@ function renderStats(backTo = renderMe) {
     chart.querySelectorAll('.week-col').forEach(c => c.classList.add('clickable'));
   }
 
+  view.querySelector('#pronWeakStart')?.addEventListener('click', () => {
+    startPronTrain(pronWeak.map(w => w), '薄弱词跟读', () => renderStats(backTo));
+  });
   show(view);
 }
 
@@ -4263,6 +4483,7 @@ function renderWordDetail(w, unit, backTo) {
       </div>
       <div class="detail-actions">
         <button class="text-btn" id="pronOne">跟读这个词</button>
+        <button class="text-btn" id="sentenceOne">用它造句</button>
         <button class="text-btn" id="toWrong">${inWrong ? '移出错题本' : '加入错题本'}</button>
         ${m < STAGE.MASTERED
           ? '<button class="text-btn" id="toMastered">标记已掌握</button>'
@@ -4278,6 +4499,7 @@ function renderWordDetail(w, unit, backTo) {
     e.currentTarget.innerHTML = on ? ICON.starFill : ICON.star;
   });
   view.querySelector('#pronOne').addEventListener('click', () => startPronTrain([w], '单词跟读', () => renderWordDetail(w, unit, back)));
+  view.querySelector('#sentenceOne').addEventListener('click', () => tools.renderSentenceTool({ word: w, backTo: () => renderWordDetail(w, unit, back) }));
   view.querySelector('#oneStudy').addEventListener('click', () => startStudy([w], w.en, () => renderWordDetail(w, unit, back)));
   view.querySelector('#oneDict').addEventListener('click', () => startDictation([w], w.en, 'en', () => renderWordDetail(w, unit, back)));
   view.querySelector('#toWrong').addEventListener('click', () => {
@@ -4411,6 +4633,8 @@ function renderStudy() {
           <span>${s.index + 1} / ${s.queue.length}${m === STAGE.MASTERED ? ' · 已掌握' : ''}</span>
           <span class="study-meta-right">
             ${(s.history && s.history.length) ? `<button class="text-btn" id="undoBtn">撤销上一词</button>` : ''}
+            <button class="text-btn" id="studyPron">跟读</button>
+            <button class="text-btn" id="studySentence">造句</button>
             <button class="text-btn" id="studyJump">跳过</button>
             <button class="star ${app.favs.has(w.id) ? 'on' : ''}" id="fav" aria-label="收藏">${app.favs.has(w.id) ? ICON.starFill : ICON.star}</button>
           </span>
@@ -4493,6 +4717,14 @@ function renderStudy() {
   view.querySelector('#undoBtn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     undoLastStudy();
+  });
+  view.querySelector('#studyPron')?.addEventListener('click', e => {
+    e.stopPropagation();
+    startPronTrain([w], '单词跟读', () => renderStudy());
+  });
+  view.querySelector('#studySentence')?.addEventListener('click', e => {
+    e.stopPropagation();
+    tools.renderSentenceTool({ word: w, backTo: () => renderStudy() });
   });
   view.querySelector('#studyJump')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -6808,6 +7040,18 @@ const tools = mountTools({
     const qs = generateMathQuestions({ count: 5 });
     if (!qs.length) { toast('暂时无法生成题目'); return; }
     startMathQuiz(qs, '随机题目 · 自动出题', { backTo: () => tools.renderRandomTool(), generated: true });
+  },
+  startRandomChem: () => {
+    const pool = chemAllQuestions();
+    if (!pool.length) { toast('化学题库还是空的'); return; }
+    const q = pool[Math.floor(Math.random() * pool.length)];
+    startChemQuiz([q], `随机化学 · ${q.kind || '化学'}`, () => tools.renderRandomTool());
+  },
+  startRandomChemCard: () => {
+    const pool = chemAllQuestions().filter(q => q.type === 'card');
+    if (!pool.length) { toast('暂时没有化学简答题'); return; }
+    const q = pool[Math.floor(Math.random() * pool.length)];
+    startChemQuiz([q], `化学简答 · ${q.kind || '简答'}`, () => tools.renderRandomTool());
   },
 });
 

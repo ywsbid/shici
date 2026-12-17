@@ -3,7 +3,7 @@ import { grammarTopics } from './data-grammar.js';
 import { analyzeSentence, autoFixSentence, posTip, patternFor } from './sentence-check.js';
 import { chemUnits } from './data-chemistry.js';
 import { ATOMIC_MASS, formulaInfo, balanceEquation, suggestReactions, searchKnowledge, normalizeChemCase } from './chem-reactor.js';
-import { addFocusRecord, loadFocusDays } from './store.js';
+import { addFocusRecord, loadFocusDays, saveSentenceAttempt } from './store.js';
 
 export function mountTools(api) {
   const { el, esc, setTop, show, toast, app } = api;
@@ -281,9 +281,14 @@ export function mountTools(api) {
   }
 
   function renderSentenceTool(opts = {}) {
-    setTop('英语造句', '写一个句子，检查并解析', opts && opts.fromRandom ? () => renderRandomTool() : () => renderToolsHome());
+    const back = opts && typeof opts.backTo === 'function'
+      ? opts.backTo
+      : (opts && opts.fromRandom ? () => renderRandomTool() : () => renderToolsHome());
+    setTop('英语造句', '写一个句子，检查并解析', back);
     const all = getWords();
-    let currentWord = all.length ? all[Math.floor(Math.random() * all.length)] : { en: 'environment', ph: '', pos: 'n.', cn: '环境', ex: '', exCn: '' };
+    let currentWord = (opts && opts.word && opts.word.en)
+      ? opts.word
+      : (all.length ? all[Math.floor(Math.random() * all.length)] : { en: 'environment', ph: '', pos: 'n.', cn: '环境', ex: '', exCn: '' });
 
     const view = el(`
       <section class="view sentence-view">
@@ -348,6 +353,7 @@ export function mountTools(api) {
       const sentence = sentenceInput.value.trim();
       if (!sentence) { toast('先写一个英文句子吧'); return; }
       const res = analyzeSentence(sentence, currentWord, getWords());
+      try { saveSentenceAttempt(currentWord && currentWord.id ? currentWord.id : ('w:' + String(currentWord && currentWord.en || '').toLowerCase()), res.score, (res.issues || []).map(it => it.title)); } catch {}
       const tint = res.score >= 80 ? 'good' : res.score >= 50 ? 'mid' : 'low';
       const issueHtml = res.issues.length
         ? res.issues.map(it => `
@@ -405,6 +411,8 @@ export function mountTools(api) {
     { id: 'grammar', subject: 'en', subjectName: '英语', name: '语法单选', desc: '从语法题库里随机抽一题', mark: 'G', open: () => renderRandomGrammarQuestion() },
     { id: 'math', subject: 'math', subjectName: '数学', name: '题库随机', desc: '从数学题库里随机抽一题', mark: '∑', open: () => { if (api.startRandomMath) api.startRandomMath(); else toast('即将支持'); } },
     { id: 'mathgen', subject: 'math', subjectName: '数学', name: '自动出题', desc: '按模板生成选择/填空题，带配图', mark: 'ƒ', open: () => { if (api.startRandomMathGenerated) api.startRandomMathGenerated(); else toast('即将支持'); } },
+    { id: 'chem', subject: 'chem', subjectName: '化学', name: '化学随机题', desc: '从化学题库里随机抽一题（选择/简答）', mark: '化', open: () => { if (api.startRandomChem) api.startRandomChem(); else toast('即将支持'); } },
+    { id: 'chemcard', subject: 'chem', subjectName: '化学', name: '化学简答', desc: '随机抽一道化学简答/计算题，自动判断要点', mark: '⚗', open: () => { if (api.startRandomChemCard) api.startRandomChemCard(); else toast('即将支持'); } },
   ];
   let randomSubject = 'all';
   let randomTaskFilter = '';
@@ -475,6 +483,7 @@ export function mountTools(api) {
       { id: 'all', name: '全部学科' },
       { id: 'en', name: '英语' },
       { id: 'math', name: '数学' },
+      { id: 'chem', name: '化学' },
     ];
     const subjectName = subjects.find(s => s.id === randomSubject)?.name || '全部学科';
     const tasks = randomTaskPool();
