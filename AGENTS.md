@@ -1,6 +1,6 @@
 # 墨知（MoZhi）项目规则
 
-纯静态前端 + Capacitor 6 安卓壳的学习 App：英语（人教 2024 九上，9 单元 777 词）+ 数学（6 章 196 题）+ 英语语法（8 点 56 题）。数据全部存本机 localStorage。
+纯静态前端 + Capacitor 6 安卓壳的学习 App：英语（人教 2024 九上，9 单元 777 词）+ 数学（6 章 239 题 + 压轴例题 19 道）+ 英语语法（8 点 88 题）+ 化学（7 单元 87 知识点 / 40 题）+ 语文/物理资料速查（43 / 30 条）。数据全部存本机 localStorage。
 
 ## 目录与模块
 - `studypad/`：前端源码（**改这里**）
@@ -8,10 +8,14 @@
   - `js/store.js`：localStorage 读写与导出导入
   - `js/tools.js`：工具页 UI（函数绘图、英语造句、随机题目）
   - `js/sentence-check.js`：英语造句分析引擎（纯函数，可单测）
-  - `js/question-gen.js`：通用题目生成器（按学科注册模板，14 个数学模板）
+  - `js/question-gen.js`：通用题目生成器（按学科注册模板，51 个数学模板 / 11 个预设入口）
+  - `js/word-problem.js`：数学应用题答案解析与判断引擎
+  - `js/chem-check.js`、`chem-keypoints.js`、`chem-reactor.js`：化学简答自动判断、要点数据、反应配平
+  - `js/pron-check.js`、`pron-audio.js`：发音跟读评分与音频分析
+  - `js/data-chemistry.js`、`data-arts.js`：化学题库与语文/物理资料数据
   - `js/figures.js`：SVG 配图模块（坐标刻度、圆、抛物线等）
-  - `js/data-part1..4.js`、`data-basic.js`、`data-math.js`、`data-grammar.js`：原有题库数据（**不要直接往里加新题**）
-  - `js/data-math-extra.js`、`data-grammar-extra.js`、`data-words-extra.js`：由 `content/*.json` 自动生成，勿手改
+  - `js/data-part1..4.js`、`data-basic.js`、`data-math.js`、`data-grammar.js`：原有题库数据（**不要直接往里加新题**；化学/语文/物理也可直接补对应 data 文件，注意 id 只能末尾追加）
+  - `js/data-math-extra.js`、`data-grammar-extra.js`、`data-words-extra.js`、`data-math-examples-extra.js`：由 `content/*.json` 自动生成，勿手改
   - `content/`：加题入口（`math-questions.json` / `grammar-questions.json` / `words.json`、`manifest.json`、`README.md` 格式说明）
   - `tests/logic.test.mjs`（单测）、`tests/e2e.mjs`（Playwright 无头回归）、`scripts/sync.mjs`、`scripts/build-content.mjs`（内容构建）
   - `scripts/content-lib.mjs`：内容校验与 extra 生成逻辑
@@ -29,12 +33,14 @@
 - **加题 / 加词**：改 `content/*.json`（格式见 `studypad/content/README.md`）→ `npm run content:build` → `npm test`；`npm run content:check` 只校验不写。不要直接改 `js/data-*.js`。
 
 ## 数据 / 逻辑不变量
-- 英语词库 id 为 `u{unit}-{index}`，数学题 id 为 `m{chapter}-q{index}`（按索引）：**只能追加到末尾，不要调整已有顺序**；否则用户进度错位。新题一律走 `content/*.json` + `npm run content:build`，脚本只会追加。
+- id 规则：英语 `u{unit}-{index}`、数学 `m{chapter}-q{index}`、语法 `g{topic}-q{index}`、化学 `c{unit}-q{index}`、语文 `cn-*`、物理 `ph-*`。**只能追加到末尾，不要调整已有顺序**；否则用户进度错位。数学/语法/单词新题一律走 `content/*.json` + `npm run content:build`，脚本只会追加。
 - 题库总数写死在 `content/manifest.json`（由 content:build 生成），单测用它核对，改 JSON 后忘了 build 会挂。
 - `studypad.libid` 保持 `renjiao-9a-2024-v1`，改了会清空用户数据。
 - `APP_VERSION_NAME/CODE`（main.js）、`build.gradle`、`version.json`、`CHANGELOG` 首条必须一致（单测会检查）。
 - 数学题库不能混入物理/化学等跨学科内容；自编题答案必须正确。
 - 生成题（`generated:true`）不写入进度/错题/收藏，只计今日数学。
+- 做题入口默认「没做过的优先」：数学章节/随机、化学单元/综合、语法练习、英语背词顺序都先出新题再复习；状态筛选显式选择时按筛选范围出题。
+- 化学/语法详情页不直接平铺题目列表：科目主页/语法点页只放要点与入口，题目列表在独立页（`renderChemQuestionList` / `renderGrammarQuestionList`）。
 
 ## 版本号规则（用户明确要求）
 发布时按本次更新内容量定版本号，不再随意编号：
@@ -61,6 +67,8 @@ cp android/app/build/outputs/apk/debug/app-debug.apk ~/workspace/墨知.apk
 - 视觉变量在 `css/style.css` 的 `:root`，末尾有主题色、自定义背景、紧凑样式覆盖；改动注意兼容 `html.has-bg` 和四套主题色。
 - 草稿纸 `openDraftPad`：可折叠看题、手写撤销、Esc 关闭、草稿存 `studypad.drafts.v1`。
 - 错题本：待攻克=`wrong`，已掌握=`wrong-done`，筛选与统计保持一致。
+- 答题交互：选择题支持 A-D / 1-4 与回车下一题；答完自动滚到反馈；`.quiz-next-wrap` 悬浮下一题、`.list-start-wrap` 普通流式按钮不遮挡列表；选项用 `::after` 显示「正确答案 / 你的选择」。
+- 各科状态筛选统一用 `.status-filter-card` / `.status-chips` / `.status-chip`。
 
 ## 已知坑
 - 改了 `studypad/` 不同步 `www/`，APK 仍是旧前端；用 `npm run sync`。

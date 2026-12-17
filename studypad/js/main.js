@@ -1533,6 +1533,18 @@ function grammarAllQuestions() {
   })));
 }
 
+function grammarMatchStatus(qid, st) {
+  if (st === 'new') return !(app.progress[qid]?.stage >= STAGE.LEARNING);
+  if (st === 'right') return (app.progress[qid]?.ok || 0) > 0;
+  if (st === 'wrong') return app.wrong.has(qid) || (app.progress[qid]?.bad || 0) > 0;
+  if (st === 'done') return !!(app.progress[qid]?.stage >= STAGE.LEARNING);
+  return true;
+}
+const GRAMMAR_STATUS = [
+  { k: 'all', name: '全部' }, { k: 'new', name: '没做过' }, { k: 'done', name: '做过' },
+  { k: 'right', name: '做对过' }, { k: 'wrong', name: '错题' },
+];
+
 function renderWrongBook(backTo = backToTab) {
   resetCleanups();
   refreshStats();
@@ -1883,12 +1895,22 @@ function renderFavBook(backTo = backToTab) {
 let grammarState = { topic: null, index: 0, chosen: null, results: [] };
 
 let grammarUnitFilter = '';
+let grammarStatus = 'all';
 
 function renderGrammarList() {
   resetCleanups();
   setTop('语法复习', '要点 + 练习', renderSubject);
   const unitList = ['', ...new Set(grammarTopics.map(t => t.unit))];
-  const topics = grammarUnitFilter ? grammarTopics.filter(t => t.unit === grammarUnitFilter) : grammarTopics;
+  const unitTopics = grammarUnitFilter ? grammarTopics.filter(t => t.unit === grammarUnitFilter) : grammarTopics;
+  const topicInfo = unitTopics.map(t => {
+    const ids = t.quiz.map((_, i) => `${t.id}-q${i}`);
+    const right = ids.filter(id => (app.progress[id]?.ok || 0) > 0).length;
+    const wrong = ids.filter(id => app.wrong.has(id) || (app.progress[id]?.bad || 0) > 0).length;
+    const hit = ids.filter(id => grammarMatchStatus(id, grammarStatus)).length;
+    return { t, total: ids.length, right, wrong, hit };
+  });
+  const statusCount = k => unitTopics.flatMap(t => t.quiz.map((_, i) => `${t.id}-q${i}`)).filter(id => grammarMatchStatus(id, k)).length;
+  const topics = topicInfo.filter(x => grammarStatus === 'all' || x.hit > 0);
   const view = el(`
     <section class="view grammar-view">
       <div class="pick-row">
@@ -1896,17 +1918,27 @@ function renderGrammarList() {
           <span class="pick-label">单元</span><span class="pick-value">${grammarUnitFilter || '全部'}</span><span class="pick-chev">${ICON.chev}</span>
         </button>
       </div>
+      <div class="card status-filter-card">
+        <div class="status-filter-head"><span class="eyebrow">按状态筛选</span><span class="tiny">再做对应题目</span></div>
+        <div class="status-chips" id="grammarStatusChips">
+          ${GRAMMAR_STATUS.map(st => `<button class="status-chip ${grammarStatus === st.k ? 'on' : ''}" data-status="${st.k}">${st.name}<em>${statusCount(st.k)}</em></button>`).join('')}
+        </div>
+      </div>
       <div class="grammar-list">
-        ${topics.map(t => `
+        ${topics.map(({ t, total, right, wrong, hit }) => `
           <button class="grammar-card" data-id="${t.id}">
-            <div class="grammar-card-top"><span class="grammar-unit">${esc(t.unit)}</span><span class="grammar-count">${t.quiz.length} 题</span></div>
+            <div class="grammar-card-top"><span class="grammar-unit">${esc(t.unit)}</span><span class="grammar-count">${grammarStatus === 'all' ? `${total} 题` : `${hit}/${total} 题`}</span></div>
             <div class="grammar-title">${esc(t.title)}</div>
             <div class="grammar-sub">${esc(t.points[0])}</div>
+            <div class="grammar-card-meta tiny">做对过 ${right} 题 · 错题 ${wrong}</div>
           </button>`).join('')}
-        ${topics.length ? '' : '<div class="card"><div class="row"><div class="grow"><div class="meta">这个单元暂时没有语法点</div></div></div></div>'}
+        ${topics.length ? '' : '<div class="card"><div class="row"><div class="grow"><div class="meta">当前筛选下没有语法题</div></div></div></div>'}
       </div>
     </section>
   `);
+  view.querySelectorAll('#grammarStatusChips .status-chip').forEach(b => {
+    b.addEventListener('click', () => { grammarStatus = b.dataset.status; renderGrammarList(); });
+  });
   view.querySelectorAll('.grammar-card').forEach(b => {
     b.addEventListener('click', () => renderGrammarTopic(grammarTopics.find(t => t.id === b.dataset.id)));
   });
@@ -1924,6 +1956,14 @@ function renderGrammarTopic(topic) {
   resetCleanups();
   if (!topic) return renderGrammarList();
   setTop(topic.title, `语法复习 · ${topic.unit}`, renderGrammarList);
+  const allItems = topic.quiz.map((q, i) => ({ q, i, id: `${topic.id}-q${i}` }));
+  const items = allItems.filter(x => grammarMatchStatus(x.id, grammarStatus));
+  const orderedItems = grammarStatus === 'all'
+    ? [...items].sort((a, b) => Number(!!(app.progress[a.id]?.stage >= STAGE.LEARNING)) - Number(!!(app.progress[b.id]?.stage >= STAGE.LEARNING)))
+    : items;
+  const freshItems = grammarStatus === 'all' ? items.filter(x => !(app.progress[x.id]?.stage >= STAGE.LEARNING)) : [];
+  const doneCount = allItems.filter(x => (app.progress[x.id]?.ok || 0) > 0).length;
+  const wrongCount = allItems.filter(x => app.wrong.has(x.id) || (app.progress[x.id]?.bad || 0) > 0).length;
   const view = el(`
     <section class="view grammar-view">
       <div class="card grammar-points">
@@ -1932,24 +1972,100 @@ function renderGrammarTopic(topic) {
           ${topic.points.map(p => `<li>${esc(p)}</li>`).join('')}
         </ul>
       </div>
-      <button class="btn primary" id="grammarStart">开始练习这 ${topic.quiz.length} 题</button>
-      <div class="section-label"><h2>本语法点题目</h2><span class="tiny">${topic.quiz.length} 题</span></div>
+      <div class="card status-filter-card">
+        <div class="status-filter-head"><span class="eyebrow">按状态筛选</span><span class="tiny">当前 ${items.length}/${topic.quiz.length} 题</span></div>
+        <div class="status-chips" id="grammarTopicChips">
+          ${GRAMMAR_STATUS.map(st => `<button class="status-chip ${grammarStatus === st.k ? 'on' : ''}" data-status="${st.k}">${st.name}<em>${allItems.filter(x => grammarMatchStatus(x.id, st.k)).length}</em></button>`).join('')}
+        </div>
+      </div>
+      <button class="btn primary grammar-start-btn" id="grammarStart" ${items.length ? '' : 'disabled'}>${grammarStatus === 'all' ? (freshItems.length && freshItems.length < items.length ? `开始练习 · 先练没做过的 ${freshItems.length} 题` : `开始练习这 ${topic.quiz.length} 题`) : `练习当前筛选（${items.length} 题）`}</button>
+      <button class="chem-pick-btn" id="grammarPickList">
+        <span>按题号挑题</span>
+        <small>${topic.quiz.length} 道题 · 做对过 ${doneCount} · 错题 ${wrongCount}</small>
+        <span class="chev">${ICON.chev}</span>
+      </button>
+    </section>
+  `);
+  const startFrom = (i, list = null) => {
+    if (list && list.length) {
+      const st = { ...topic, quiz: list.map(x => x.q), __ids: list.map(x => x.id), __back: () => renderGrammarTopic(topic) };
+      grammarState = { topic: st, index: i, chosen: null, results: [] };
+    } else {
+      grammarState = { topic, index: i, chosen: null, results: [] };
+    }
+    renderGrammarQuiz();
+  };
+  view.querySelector('#grammarStart').addEventListener('click', () => {
+    if (grammarStatus === 'all' && orderedItems.length) {
+      const ordered = orderedItems.map(x => x.q);
+      const ids = orderedItems.map(x => x.id);
+      grammarState = { topic: { ...topic, quiz: ordered, __ids: ids, __back: () => renderGrammarTopic(topic) }, index: 0, chosen: null, results: [] };
+      renderGrammarQuiz();
+    } else startFrom(0, items);
+  });
+  view.querySelectorAll('#grammarTopicChips .status-chip').forEach(b => {
+    b.addEventListener('click', () => { grammarStatus = b.dataset.status; renderGrammarTopic(topic); });
+  });
+  view.querySelector('#grammarPickList').addEventListener('click', () => renderGrammarQuestionList(topic));
+  show(view);
+}
+
+function renderGrammarQuestionList(topic) {
+  resetCleanups();
+  if (!topic) return renderGrammarList();
+  setTop(topic.title, `选择题目 · ${topic.unit}`, () => renderGrammarTopic(topic));
+  app.pageRemember = false;
+  const allItems = topic.quiz.map((q, i) => ({ q, i, id: `${topic.id}-q${i}` }));
+  const items = allItems.filter(x => grammarMatchStatus(x.id, grammarStatus));
+  const freshItems = grammarStatus === 'all' ? items.filter(x => !(app.progress[x.id]?.stage >= STAGE.LEARNING)) : [];
+  const view = el(`
+    <section class="view grammar-view">
+      <div class="card status-filter-card" style="margin-top:0">
+        <div class="status-filter-head"><span class="eyebrow">按状态筛选</span><span class="tiny">当前 ${items.length}/${allItems.length} 题</span></div>
+        <div class="status-chips" id="grammarListChips">
+          ${GRAMMAR_STATUS.map(st => `<button class="status-chip ${grammarStatus === st.k ? 'on' : ''}" data-status="${st.k}">${st.name}<em>${allItems.filter(x => grammarMatchStatus(x.id, st.k)).length}</em></button>`).join('')}
+        </div>
+      </div>
       <div class="card">
-        ${topic.quiz.map((q, i) => `
-          <button class="row grammar-q-row" data-i="${i}">
+        ${items.length ? items.map(({ q, i, id }) => {
+          const ok = (app.progress[id]?.ok || 0) > 0;
+          const wrong = app.wrong.has(id) || (app.progress[id]?.bad || 0) > 0;
+          const fresh = !(app.progress[id]?.stage >= STAGE.LEARNING);
+          return `
+          <button class="row grammar-q-row" data-idx="${i}">
             <div class="unit-badge">${i + 1}</div>
-            <div class="grow"><div class="name">${esc(q.stem)}</div></div>
+            <div class="grow">
+              <div class="name" style="font-weight:500;font-size:13.5px">${esc(q.stem)}</div>
+              <div class="meta">${wrong ? '错题' : ok ? '做对过' : ''}${wrong || ok ? ' · ' : ''}${fresh ? '未做' : '已完成'}</div>
+            </div>
             <div class="chev">${ICON.chev}</div>
-          </button>`).join('')}
+          </button>`;
+        }).join('') : '<div class="row"><div class="grow"><div class="meta">当前筛选下没有题目</div></div></div>'}
+      </div>
+      <div class="list-start-wrap">
+        <button class="btn primary" id="grammarListStart" ${items.length ? '' : 'disabled'}>${items.length ? (grammarStatus === 'all' && freshItems.length && freshItems.length < items.length ? `开始练习 · 先练没做过的 ${freshItems.length} 题` : grammarStatus === 'all' ? `开始练习这 ${items.length} 题` : `练习当前筛选（${items.length} 题）`) : '没有可练的题'}</button>
       </div>
     </section>
   `);
-  const startFrom = i => {
-    grammarState = { topic, index: i, chosen: null, results: [] };
+  view.querySelectorAll('#grammarListChips .status-chip').forEach(b => {
+    b.addEventListener('click', () => { grammarStatus = b.dataset.status; renderGrammarQuestionList(topic); });
+  });
+  view.querySelectorAll('.grammar-q-row').forEach(b => {
+    b.addEventListener('click', () => {
+      const idx = Number(b.dataset.idx);
+      grammarState = { topic: { ...topic, __back: () => renderGrammarQuestionList(topic) }, index: idx, chosen: null, results: [] };
+      renderGrammarQuiz();
+    });
+  });
+  view.querySelector('#grammarListStart').addEventListener('click', () => {
+    if (!items.length) return;
+    const source = grammarStatus === 'all'
+      ? [...items].sort((a, b) => Number(!!(app.progress[a.id]?.stage >= STAGE.LEARNING)) - Number(!!(app.progress[b.id]?.stage >= STAGE.LEARNING)))
+      : items;
+    const st = { ...topic, quiz: source.map(x => x.q), __ids: source.map(x => x.id), __back: () => renderGrammarQuestionList(topic) };
+    grammarState = { topic: st, index: 0, chosen: null, results: [] };
     renderGrammarQuiz();
-  };
-  view.querySelector('#grammarStart').addEventListener('click', () => startFrom(0));
-  view.querySelectorAll('.grammar-q-row').forEach(b => b.addEventListener('click', () => startFrom(Number(b.dataset.i))));
+  });
   show(view);
 }
 
@@ -1963,9 +2079,10 @@ function renderGrammarQuiz() {
   const answered = gs.chosen !== null;
   setTop(topic.title, `第 ${gs.index + 1}/${topic.quiz.length} 题`, topic.__back || (() => renderGrammarTopic(topic.__from || topic)));
   app.pageRemember = false;
+  const answeredRight = answered && gs.chosen === q.answer;
   const view = el(`
     <section class="view grammar-view">
-      <div class="bar qd-bar"><i style="width:${Math.round((gs.index / topic.quiz.length) * 100)}%"></i></div>
+      <div class="bar qd-bar"><i style="width:${Math.round(((gs.index + 1) / topic.quiz.length) * 100)}%"></i></div>
       <div class="grammar-stem">${esc(q.stem)}</div>
       <div class="quiz-options" id="grammarOpts">
         ${q.options.map((o, i) => {
@@ -1978,27 +2095,35 @@ function renderGrammarQuiz() {
           </button>`;
         }).join('')}
       </div>
-      ${!answered ? `<div class="quiz-skip-row"><button class="text-btn" id="grammarJump">跳过</button></div>` : ''}
+      ${!answered ? `<div class="quiz-hint tiny">点击选项作答，也可按 A-D / 1-4 快捷键</div><div class="quiz-skip-row"><button class="text-btn" id="grammarJump">跳过</button><button class="text-btn" id="grammarSkip">不会，看答案</button></div>` : ''}
       ${answered ? `
-        <div class="quiz-feedback ${gs.chosen === q.answer ? 'ok' : 'bad'}">
-          <div class="qf-mark">${gs.chosen === q.answer ? '✓ 答对了' : '✗ 答错了'} <span class="qf-answer">正确答案 ${q.answer}</span></div>
+        <div class="quiz-feedback ${answeredRight ? 'ok' : 'bad'}">
+          <div class="qf-mark">${answeredRight ? '✓ 答对了' : (gs.chosen === '__skipped__' ? '看了答案' : '✗ 答错了')} <span class="qf-answer">正确答案 ${esc(choiceCorrectText(q))}</span>${!answeredRight && gs.chosen !== '__skipped__' ? ` · 你选 ${esc(gs.chosen)}` : ''}</div>
           <div class="qf-explain">${esc(q.explain)}</div>
         </div>
-        <div style="margin-top:16px"><button class="btn primary" id="grammarNext">${gs.index + 1 >= topic.quiz.length ? '看结果' : '下一题'}</button></div>
+        <div class="quiz-next-wrap"><button class="btn primary" id="grammarNext">${gs.index + 1 >= topic.quiz.length ? '看结果' : '下一题'}</button></div>
       ` : ''}
     </section>
   `);
+  const recordGrammar = (choice, right) => {
+    gs.chosen = choice;
+    const qid = (topic.__ids && topic.__ids[gs.index]) || `${topic.id}-q${gs.index}`;
+    gs.results.push({ stem: q.stem, chosen: choice, answer: q.answer, correct: right, explain: q.explain, qi: gs.index, qid });
+    const prev = app.progress[qid] || { stage: 0, streak: 0, ok: 0, bad: 0, dirs: {}, last: 0 };
+    prev.stage = Math.max(prev.stage || 0, STAGE.LEARNING);
+    prev.last = Date.now();
+    if (right) prev.ok = (prev.ok || 0) + 1; else prev.bad = (prev.bad || 0) + 1;
+    app.progress[qid] = prev;
+    saveProgressRecord(qid, prev);
+    markGrammarDone(right);
+    if (right) { app.wrong.delete(qid); removeWrong(qid); }
+    else { app.wrong.add(qid); addWrong(qid); }
+    renderGrammarQuiz();
+  };
   view.querySelectorAll('.quiz-opt').forEach(b => {
     b.addEventListener('click', () => {
       if (gs.chosen !== null) return;
-      gs.chosen = b.dataset.opt;
-      const qid = (topic.__ids && topic.__ids[gs.index]) || `${topic.id}-q${gs.index}`;
-      const isRight = gs.chosen === q.answer;
-      gs.results.push({ stem: q.stem, chosen: gs.chosen, answer: q.answer, correct: isRight, explain: q.explain, qi: gs.index, qid });
-      markGrammarDone(isRight);
-      if (isRight) { app.wrong.delete(qid); removeWrong(qid); }
-      else { app.wrong.add(qid); addWrong(qid); }
-      renderGrammarQuiz();
+      recordGrammar(b.dataset.opt, b.dataset.opt === q.answer);
     });
   });
   view.querySelector('#grammarNext')?.addEventListener('click', () => {
@@ -2007,7 +2132,13 @@ function renderGrammarQuiz() {
   view.querySelector('#grammarJump')?.addEventListener('click', () => {
     gs.index += 1; gs.chosen = null; renderGrammarQuiz();
   });
+  view.querySelector('#grammarSkip')?.addEventListener('click', () => {
+    if (gs.chosen !== null) return;
+    recordGrammar('__skipped__', false);
+  });
+  bindQuizKeys(view, { nextSel: '#grammarNext' });
   show(view);
+  if (answered) scrollFeedbackIntoView(view);
 }
 
 function renderGrammarResult() {
@@ -2029,7 +2160,7 @@ function renderGrammarResult() {
       </div>
       <div class="section-label"><h2>${wrong.length ? '错题与解析' : '全部正确'}</h2></div>
       <div class="card">
-        ${wrong.length ? wrong.map(r => `<div class="result-item"><div class="grow"><div class="result-stem">${esc(r.stem)}</div><div class="ans">正确答案 ${r.answer} · 你选 ${r.chosen}</div><div class="wb-explain">${esc(r.explain)}</div></div></div>`).join('')
+        ${wrong.length ? wrong.map(r => `<div class="result-item"><div class="grow"><div class="result-stem">${esc(r.stem)}</div><div class="ans">正确答案 ${esc(r.answer)} · ${r.chosen === '__skipped__' ? '看了答案' : `你选 ${esc(r.chosen)}`}</div><div class="wb-explain">${esc(r.explain)}</div></div></div>`).join('')
           : '<div class="row"><div class="grow"><div class="name">全部答对，做得好。</div></div></div>'}
       </div>
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:22px">
@@ -2085,6 +2216,7 @@ function currentMathLevel() {
 }
 
 let mathSearchQuery = '';
+let mathStatus = 'all';
 
 function renderMathSubject() {
   resetCleanups();
@@ -2097,6 +2229,18 @@ function renderMathSubject() {
   const TAGS = ['全部', '应用题', '几何', '新定义', '趣味', '数学史'];
   let tag = '';
   let level = currentMathLevel();
+  const MATH_STATUS = [
+    { k: 'all', name: '全部' }, { k: 'new', name: '没做过' }, { k: 'done', name: '做过' },
+    { k: 'wrong', name: '错题' }, { k: 'right', name: '做对过' }, { k: 'fav', name: '收藏' },
+  ];
+  const matchMathStatus = (q, st) => {
+    if (st === 'new') return !(app.progress[q.id]?.stage >= STAGE.LEARNING);
+    if (st === 'done') return !!(app.progress[q.id]?.stage >= STAGE.LEARNING);
+    if (st === 'wrong') return app.wrong.has(q.id) || (app.progress[q.id]?.bad || 0) > 0;
+    if (st === 'right') return (app.progress[q.id]?.ok || 0) > 0;
+    if (st === 'fav') return app.favs.has(q.id);
+    return true;
+  };
 
   const view = el(`
     <section class="view">
@@ -2106,6 +2250,24 @@ function renderMathSubject() {
       </div>
       <div class="bar" style="margin-top:12px"><i style="width:${p.total ? (p.right / p.total) * 100 : 0}%"></i></div>
 
+      <div class="filter-panel" id="mathFilters" style="margin-top:14px">
+        <div class="status-filter-head"><span class="eyebrow">按状态筛选</span><span class="tiny">点状态快速筛题</span></div>
+        <div class="status-chips" id="mathStatusChips">
+          ${MATH_STATUS.map(st => `<button class="status-chip ${mathStatus === st.k ? 'on' : ''}" data-status="${st.k}">${st.name}<em></em></button>`).join('')}
+        </div>
+        <div class="pick-row" style="margin-top:8px">
+          <button class="pick-btn" id="pickLevel">
+            <span class="pick-label">难度</span><span class="pick-value" id="levelDesc">全部</span><span class="pick-chev">${ICON.chev}</span>
+          </button>
+          <button class="pick-btn" id="pickTag">
+            <span class="pick-label">题型</span><span class="pick-value" id="tagDesc">全部</span><span class="pick-chev">${ICON.chev}</span>
+          </button>
+        </div>
+        <div class="search-wrap">
+          <input class="search-input" id="mathSearch" placeholder="搜索题目 / 关键词" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+      </div>
+
       <button class="btn primary math-main-cta" id="mathStart">${lastChapter ? `继续刷题 · 第 ${lastChapter} 章` : '开始刷题'}</button>
       ${lastChapter ? `<div class="math-continue-meta">上次：${esc(lastChapterTitle || '')} · 可继续上次章节</div>` : ''}
 
@@ -2113,7 +2275,7 @@ function renderMathSubject() {
       <div class="card">
         <button class="row" id="mathGen">
           <div class="unit-badge">?</div>
-          <div class="grow"><div class="name">自动出题</div><div class="meta">混合 / 几何挑战 / 函数综合，现场生成带配图</div></div>
+          <div class="grow"><div class="name">自动出题</div><div class="meta">按知识点生成：方程 / 函数 / 概率 / 圆 / 旋转等</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
         <button class="row" id="mathTerms">
@@ -2126,20 +2288,6 @@ function renderMathSubject() {
           <div class="grow"><div class="name">压轴例题</div><div class="meta">${mathExamples.length} 道真题高难 · 应用题 / 几何大题</div></div>
           <div class="chev">${ICON.chev}</div>
         </button>
-      </div>
-
-      <div class="filter-panel" id="mathFilters">
-        <div class="pick-row">
-          <button class="pick-btn" id="pickLevel">
-            <span class="pick-label">难度</span><span class="pick-value" id="levelDesc">全部</span><span class="pick-chev">${ICON.chev}</span>
-          </button>
-          <button class="pick-btn" id="pickTag">
-            <span class="pick-label">题型</span><span class="pick-value" id="tagDesc">全部</span><span class="pick-chev">${ICON.chev}</span>
-          </button>
-        </div>
-        <div class="search-wrap">
-          <input class="search-input" id="mathSearch" placeholder="搜索题目 / 关键词" autocomplete="off" autocapitalize="off" spellcheck="false">
-        </div>
       </div>
 
       <div id="unitSection">
@@ -2190,7 +2338,7 @@ function renderMathSubject() {
   view.querySelector('#mathChapterPick').addEventListener('click', () => {
     const idx = stops.findIndex(s => s.level === level);
     const lvName = (stops[idx] || stops[0]).name;
-    const filtered = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag));
+    const filtered = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag) && matchMathStatus(q, mathStatus));
     openPickSheet('九年级上册 · 选择章节', mathQuiz.map(c => {
       const qs = filtered.filter(q => q.chapter === c.chapter);
       const mastered = qs.filter(q => (app.progress[q.id]?.ok || 0) > 0).length;
@@ -2200,7 +2348,7 @@ function renderMathSubject() {
         on: false,
         onToggle: () => {
           if (!qs.length) { toast('这个条件下暂时没有题'); return; }
-          startMathQuiz(qs, `第 ${c.chapter} 章 · ${lvName}`, { chapter: c.chapter });
+          startMathQuiz(qs, `第 ${c.chapter} 章 · ${lvName}`, { chapter: c.chapter, preferNew: mathStatus === 'all' });
         },
       };
     }), { onClose: () => {} });
@@ -2211,26 +2359,40 @@ function renderMathSubject() {
     desc.textContent = idx > 0 ? `难度 ${stops[idx].level} · ${stops[idx].name}` : '全部';
     tagDesc.textContent = tag || '全部';
 
-    const filtered = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag));
+    const base = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag));
+    const filtered = base.filter(q => matchMathStatus(q, mathStatus));
+    view.querySelectorAll('#mathStatusChips .status-chip').forEach(b => {
+      const st = b.dataset.status;
+      b.classList.toggle('on', st === mathStatus);
+      const em = b.querySelector('em');
+      if (em) em.textContent = base.filter(q => matchMathStatus(q, st)).length;
+    });
     count.textContent = `${mathQuiz.length} 章 · 共 ${filtered.length} 题`;
     const gradeValue = view.querySelector('#mathGradeValue');
     if (gradeValue) gradeValue.textContent = `九年级上册 · ${filtered.length} 题`;
     const startBtn = view.querySelector('#mathStart');
-    const activeLast = lastChapter && !tag && filtered.some(q => q.chapter === lastChapter);
-    if (startBtn) startBtn.textContent = activeLast ? `继续刷题 · 第 ${lastChapter} 章` : `开始刷题 · ${stops[idx].name}${tag ? ` · ${tag}` : ''}`;
+    const activeLast = lastChapter && !tag && level === 0 && mathStatus === 'all' && filtered.some(q => q.chapter === lastChapter);
+    const stName = (MATH_STATUS.find(x => x.k === mathStatus) || MATH_STATUS[0]).name;
+    if (startBtn) startBtn.textContent = activeLast ? `继续刷题 · 第 ${lastChapter} 章` : `开始刷题 · ${stName}${tag ? ` · ${tag}` : ''}`;
   }
+  view.querySelectorAll('#mathStatusChips .status-chip').forEach(b => {
+    b.addEventListener('click', () => { mathStatus = b.dataset.status; paint(); });
+  });
 
   // 主操作：优先继续上次章节，否则按当前难度随机刷一组
   view.querySelector('#mathStart').addEventListener('click', () => {
     const lvName = (stops.find(s => s.level === level) || stops[0]).name;
-    if (lastChapter && !tag) {
-      const qs = allQ.filter(q => q.chapter === lastChapter && (level === 0 || q.level === level));
-      if (qs.length) { startMathQuiz(qs, `第 ${lastChapter} 章 · ${lvName}`, { chapter: lastChapter }); return; }
+    const stName = (MATH_STATUS.find(x => x.k === mathStatus) || MATH_STATUS[0]).name;
+    if (lastChapter && !tag && level === 0 && mathStatus === 'all') {
+      const qs = allQ.filter(q => q.chapter === lastChapter);
+      if (qs.length) { startMathQuiz(qs, `第 ${lastChapter} 章 · ${lvName}`, { chapter: lastChapter, preferNew: true }); return; }
     }
-    const pool = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag));
-    const pick = shuffle(pool).slice(0, Math.min(10, pool.length));
+    const pool = allQ.filter(q => (level === 0 || q.level === level) && (!tag || (q.tag || '') === tag) && matchMathStatus(q, mathStatus));
+    const freshPool = mathStatus === 'all' ? pool.filter(q => !(app.progress[q.id]?.stage >= STAGE.LEARNING)) : [];
+    const pickSource = freshPool.length ? freshPool : pool;
+    const pick = shuffle(pickSource).slice(0, Math.min(10, pickSource.length));
     if (!pick.length) { toast('这个条件下暂时没有题'); return; }
-    startMathQuiz(pick, `随机练习 · ${lvName}${tag ? ` · ${tag}` : ''}`, {});
+    startMathQuiz(pick, `${mathStatus === 'all' ? '随机练习' : stName + '练习'}${level ? ' · ' + lvName : ''}${tag ? ` · ${tag}` : ''}`, {});
   });
   // 错题本 / 收藏题 / 试卷
   view.querySelector('#mathTerms').addEventListener('click', renderMathTerms);
@@ -2286,9 +2448,18 @@ function renderMathSubject() {
   if (mathSearchQuery) searchInput.dispatchEvent(new Event('input'));
 }
 
+function preferNewQuestions(list, isDone = q => app.progress[q.id]?.stage >= STAGE.LEARNING) {
+  const fresh = [];
+  const done = [];
+  list.forEach(q => (isDone(q) ? done : fresh).push(q));
+  return [...fresh, ...done];
+}
+
 function startMathQuiz(questions, label, opt = {}) {
   if (opt.chapter) app.settings = saveSettings({ mathLastChapter: opt.chapter });
-  app.mathQuiz = { list: shuffle(questions), index: 0, chosen: null, results: [], label, backTo: opt.backTo || renderMathSubject, wrongMode: !!opt.wrongMode, generated: !!opt.generated, genPreset: opt.genPreset || '', chapter: opt.chapter || 0 };
+  let list = shuffle(questions);
+  if (opt.preferNew) list = preferNewQuestions(list);
+  app.mathQuiz = { list, index: 0, chosen: null, results: [], label, backTo: opt.backTo || renderMathSubject, wrongMode: !!opt.wrongMode, generated: !!opt.generated, genPreset: opt.genPreset || '', chapter: opt.chapter || 0 };
   renderMathQuestion();
 }
 
@@ -2369,6 +2540,49 @@ function judgeMathFill(item, mine) {
     }
   }
   return false;
+}
+
+function choiceCorrectText(item) {
+  const L = item && item.answer ? String(item.answer) : '';
+  const idx = 'ABCD'.indexOf(L);
+  if (idx >= 0 && item.options && item.options[idx] != null) return `${L}. ${item.options[idx]}`;
+  return L;
+}
+
+function bindQuizKeys(root, { nextSel = '', hasOptions = true } = {}) {
+  const onKey = e => {
+    if (document.querySelector('.draft-overlay')) return;
+    if (e.defaultPrevented) return;
+    const t = e.target;
+    const tag = t && t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+    if (e.key === 'Enter') {
+      if (tag === 'BUTTON' || tag === 'A') return;
+      const nb = nextSel ? root.querySelector(nextSel) : null;
+      if (nb && !nb.disabled) { e.preventDefault(); nb.click(); }
+      return;
+    }
+    if (!hasOptions) return;
+    const k = String(e.key || '').toLowerCase();
+    let idx = -1;
+    if (/^[a-d]$/.test(k)) idx = k.charCodeAt(0) - 97;
+    else if (/^[1-4]$/.test(k)) idx = Number(k) - 1;
+    if (idx < 0) return;
+    const btns = [...root.querySelectorAll('.quiz-opt')];
+    const b = btns[idx];
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  };
+  document.addEventListener('keydown', onKey);
+  app.cleanups.push(() => document.removeEventListener('keydown', onKey));
+}
+
+function scrollFeedbackIntoView(root) {
+  setTimeout(() => {
+    try {
+      const fb = root && root.querySelector('.quiz-feedback');
+      if (fb) fb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } catch {}
+  }, 50);
 }
 
 function applyMathOutcome(item, isRight) {
@@ -2455,6 +2669,7 @@ function renderMathQuestion() {
           }).join('')}
         </div>`}
         ${!answered ? `
+          <div class="quiz-hint tiny">${isFill ? (isWord ? '在「答：」里写最终答案，过程不判分；按回车提交' : '输入答案后按回车提交，可用下方符号键') : '点击选项作答，也可按 A-D / 1-4 快捷键'}</div>
           <div class="quiz-skip-row">
             <button class="text-btn" id="quizJump">跳过</button>
             <button class="text-btn" id="quizSkip">不会，看答案</button>
@@ -2462,7 +2677,7 @@ function renderMathQuestion() {
         ${answered ? `
           ${isWord && q.work ? `<div class="work-saved"><b>你的解题过程</b><pre>${esc(q.work)}</pre></div>` : ''}
           <div class="quiz-feedback ${correct ? 'ok' : 'bad'}">
-            <div class="qf-mark">${correct ? '✓ 答对了' : (q.chosen === '__skipped__' ? '看了答案' : '✗ 答错了')} <span class="qf-answer">正确答案 ${esc(isFill ? (item.answers || [])[0] : item.answer)}</span></div>
+            <div class="qf-mark">${correct ? '✓ 答对了' : (q.chosen === '__skipped__' ? '看了答案' : '✗ 答错了')} <span class="qf-answer">正确答案 ${esc(prettyMath(isFill ? String((item.answers || [])[0] || '') : choiceCorrectText(item)))}</span>${!correct && !isFill && q.chosen && q.chosen !== '__skipped__' ? ` · 你选 ${esc(q.chosen)}` : ''}</div>
             ${(isFill && item.wordSpec && !correct && q.chosen && q.chosen !== '__skipped__') ? (() => {
               try {
                 const diag = judgeWordProblem(q.chosen, item.wordSpec);
@@ -2471,7 +2686,7 @@ function renderMathQuestion() {
             })() : ''}
             ${item.explain ? `<div class="qf-explain">${esc(prettyMath(item.explain))}</div>` : ''}
           </div>
-          <div style="margin-top:16px">
+          <div class="quiz-next-wrap">
             <button class="btn primary" id="quizNext">${q.index + 1 >= q.list.length ? '看结果' : '下一题'}</button>
           </div>
         ` : ''}
@@ -2588,9 +2803,12 @@ function renderMathQuestion() {
       return;
     }
     if (q.chosen === null && !isFill) {
-      const k = e.key.length === 1 ? e.key.toUpperCase() : '';
-      if ('ABCD'.includes(k)) {
-        const btn = view.querySelector(`.quiz-opt[data-opt="${k}"]`);
+      const key = String(e.key || '').toLowerCase();
+      let L = '';
+      if (/^[a-d]$/.test(key)) L = key.toUpperCase();
+      else if (/^[1-4]$/.test(key)) L = 'ABCD'[Number(key) - 1];
+      if (L) {
+        const btn = view.querySelector(`.quiz-opt[data-opt="${L}"]`);
         if (btn) { e.preventDefault(); btn.click(); }
       }
     }
@@ -2600,7 +2818,8 @@ function renderMathQuestion() {
 
   show(view);
   if (workInput) autoGrow(workInput);
-  if (isFill && !answered) setTimeout(() => (workInput || input)?.focus(), 0);
+  if (isFill && !answered) setTimeout(() => { try { (workInput || input)?.focus({ preventScroll: true }); } catch { (workInput || input)?.focus(); } }, 40);
+  if (answered) scrollFeedbackIntoView(view);
 }
 
 function mathWrongItemHtml(r, i = -1) {
@@ -2610,7 +2829,7 @@ function mathWrongItemHtml(r, i = -1) {
         <div class="result-stem">${i >= 0 ? `${i + 1}. ` : ''}${esc(prettyMath(r.stem))}</div>
         ${r.fig ? `<div class="q-fig wb-fig">${r.fig}</div>` : ''}
         ${r.tag ? `<div class="result-tag"><span class="q-tag">${esc(r.tag)}</span>${r.type === 'fill' ? '<span class="result-kind">填空</span>' : '<span class="result-kind">选择</span>'}</div>` : ''}
-        <div class="ans ${r.correct ? 'ok' : ''}">正确答案 ${esc(prettyMath(String(r.answer ?? '')))} · ${r.chosen ? (r.type === 'fill' ? `你的答案 ${esc(r.chosen)}` : `你选 ${esc(r.chosen)}`) : '看了答案'}</div>
+        <div class="ans ${r.correct ? 'ok' : ''}">正确答案 ${esc(prettyMath(String(r.answer ?? '')))} · ${r.chosen && r.chosen !== '__skipped__' ? (r.type === 'fill' ? `你的答案 ${esc(r.chosen)}` : `你选 ${esc(r.chosen)}`) : '看了答案'}</div>
         ${r.explain ? `<div class="wb-explain">${esc(prettyMath(r.explain))}</div>` : ''}
       </div>
     </div>`;
@@ -3345,13 +3564,10 @@ function renderMathExamples() {
 
 // ---------- 化学 ----------
 let chemUnitFilter = 1;
+let chemStatus = 'all';
 let chemQuizState = null;
 const CHEM_LEVEL_NAME = { 1: '基础', 2: '中档', 3: '拔高' };
 
-function chemTrim(s, n) {
-  const t = String(s || '').replace(/\s+/g, ' ').trim();
-  return t.length > n ? t.slice(0, n) + '…' : t;
-}
 
 function recordChemOutcome(q, isRight) {
   const p = app.progress[q.id] || { stage: 0, streak: 0, ok: 0, bad: 0, dirs: {}, last: 0 };
@@ -3364,7 +3580,7 @@ function recordChemOutcome(q, isRight) {
   else { app.wrong.add(q.id); addWrong(q.id); }
 }
 
-let chemTab = 'practice';
+let chemTab = 'points';
 let chemPointQuery = '';
 let chemPointAllOpen = false;
 
@@ -3470,6 +3686,15 @@ function renderChemSubject() {
   const wrongQs = allQs.filter(q => app.wrong && app.wrong.has(q.id));
   const unitWrong = wrongQs.filter(q => q.unit === unit.unit);
   const unitEqs = chemExtractEquations(unit);
+  const chemMatch = (q, st) => {
+    if (st === 'new') return !(app.progress[q.id]?.stage >= STAGE.LEARNING);
+    if (st === 'done') return !!(app.progress[q.id]?.stage >= STAGE.LEARNING);
+    if (st === 'wrong') return app.wrong.has(q.id) || (app.progress[q.id]?.bad || 0) > 0;
+    if (st === 'right') return (app.progress[q.id]?.ok || 0) > 0;
+    return true;
+  };
+  const unitStatusCount = k => unitQs.filter(q => chemMatch(q, k)).length;
+  const unitFreshCount = unitStatusCount('new');
   const view = el(`
     <section class="view chem-view">
       <div class="chem-head card">
@@ -3490,7 +3715,12 @@ function renderChemSubject() {
         </div>
       </div>
       <div class="chem-actions">
-        <button class="btn primary chem-main-btn" id="chemStartUnit">${ICON.pen}<span>开始练第 ${unit.unit} 单元（${unit.questions.length} 题）</span></button>
+        <button class="btn primary chem-main-btn" id="chemStartUnit">${ICON.pen}<span>${unitFreshCount ? `开始练第 ${unit.unit} 单元（先练没做过的 ${unitFreshCount} 题）` : `复习第 ${unit.unit} 单元（${unit.questions.length} 题）`}</span></button>
+        <button class="chem-pick-btn" id="chemPickList">
+          <span>按题号 / 状态挑题</span>
+          <small>${unit.questions.length} 道题 · ${unitFreshCount} 道没做过</small>
+          <span class="chev">${ICON.chev}</span>
+        </button>
         <div class="chem-action-grid">
           <button class="chem-action-card" id="chemRandomAll">
             <span class="chem-ai-ico">${ICON.shuffle}</span>
@@ -3511,27 +3741,8 @@ function renderChemSubject() {
         </div>
       </div>
       <div class="seg chem-tabs" id="chemTabs">
-        <button data-tab="practice" class="${chemTab === 'practice' ? 'on' : ''}">练习 ${unit.questions.length}</button>
         <button data-tab="points" class="${chemTab === 'points' ? 'on' : ''}">知识点 ${unit.points.length}</button>
         <button data-tab="equations" class="${chemTab === 'equations' ? 'on' : ''}">方程式 ${unitEqs.length}</button>
-      </div>
-      <div id="chemPracticePane" ${chemTab === 'practice' ? '' : 'hidden'}>
-        <div class="card chem-q-list" id="chemQList">
-          ${unitQs.map((q, i) => {
-            const ok = (app.progress[q.id]?.ok || 0) > 0;
-            const wrong = app.wrong && app.wrong.has(q.id);
-            return `
-            <button class="row chem-q-row" data-qid="${esc(q.id)}">
-              <div class="unit-badge">${i + 1}</div>
-              <div class="grow">
-                <div class="name">${esc(chemFmt(chemTrim(q.stem, 44)))}</div>
-                <div class="meta">${esc(q.kind)} · ${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}${wrong ? ' · 错题' : ''}${ok ? ' · 已做对' : ''}</div>
-              </div>
-              <div class="chev">${ICON.chev}</div>
-            </button>`;
-          }).join('')}
-        </div>
-        <div class="tiny chem-hint-line">点某道题可直接作答，也可以点上面按钮一次练完本单元。</div>
       </div>
       <div id="chemPointsPane" ${chemTab === 'points' ? '' : 'hidden'}>
         <div class="chem-search-wrap">
@@ -3570,9 +3781,14 @@ function renderChemSubject() {
       renderChemSubject();
     });
   });
-  view.querySelector('#chemStartUnit').addEventListener('click', () => startChemQuiz(unitQs, `第 ${unit.unit} 单元`, () => renderChemSubject()));
+  view.querySelector('#chemStartUnit').addEventListener('click', () => {
+    startChemQuiz(preferNewQuestions(unitQs), `第 ${unit.unit} 单元`, () => renderChemSubject());
+  });
+  view.querySelector('#chemPickList').addEventListener('click', () => renderChemQuestionList());
   view.querySelector('#chemRandomAll').addEventListener('click', () => {
-    startChemQuiz(shuffle(allQs).slice(0, Math.min(10, allQs.length)), '综合练习', () => renderChemSubject());
+    const freshAll = allQs.filter(q => !(app.progress[q.id]?.stage >= STAGE.LEARNING));
+    const pool = freshAll.length ? freshAll : allQs;
+    startChemQuiz(shuffle(pool).slice(0, Math.min(10, pool.length)), '综合练习', () => renderChemSubject());
   });
   view.querySelector('#chemWrongCard').addEventListener('click', () => {
     if (unitWrong.length) startChemQuiz(unitWrong, `第 ${unit.unit} 单元错题`, () => renderChemSubject());
@@ -3583,12 +3799,6 @@ function renderChemSubject() {
     view.querySelector('#chemTabs [data-tab="points"]').click();
   });
   view.querySelector('#chemReactor').addEventListener('click', () => tools.renderChemReactor({ backTo: () => renderChemSubject() }));
-  view.querySelectorAll('.chem-q-row').forEach(b => {
-    b.addEventListener('click', () => {
-      const q = unitQs.find(x => x.id === b.dataset.qid);
-      if (q) startChemQuiz([q], `第 ${unit.unit} 单元练习`, () => renderChemSubject());
-    });
-  });
   view.querySelectorAll('.chem-eq-card').forEach(b => {
     b.addEventListener('click', () => tools.renderChemReactor({ preset: b.dataset.eq, backTo: () => renderChemSubject() }));
   });
@@ -3627,7 +3837,6 @@ function renderChemSubject() {
     b.addEventListener('click', () => {
       chemTab = b.dataset.tab;
       view.querySelectorAll('#chemTabs button').forEach(x => x.classList.toggle('on', x === b));
-      view.querySelector('#chemPracticePane').hidden = chemTab !== 'practice';
       view.querySelector('#chemPointsPane').hidden = chemTab !== 'points';
       view.querySelector('#chemEqPane').hidden = chemTab !== 'equations';
       if (chemTab === 'points') drawPoints();
@@ -3646,6 +3855,81 @@ function renderChemSubject() {
     chemPointAllOpen = !chemPointAllOpen;
     pointsList.querySelectorAll('details').forEach(d => { d.open = chemPointAllOpen; });
     pointsToggle.textContent = chemPointAllOpen ? '全部收起' : '展开全部';
+  });
+  show(view);
+}
+
+function chemListStem(q) {
+  let stem = String(q && q.stem || '');
+  const m = stem.match(/^(.*?[：:？?])\s*A(?=[\u4e00-\u9fa5A-Za-z0-9（(])/);
+  if (m && /B/.test(stem.slice(m[0].length))) stem = m[1].replace(/[：:]$/, '');
+  return stem;
+}
+
+function renderChemQuestionList() {
+  resetCleanups();
+  refreshStats();
+  const unit = chemUnits.find(u => u.unit === chemUnitFilter) || chemUnits[0];
+  chemUnitFilter = unit.unit;
+  const unitQs = unit.questions.map(q => ({ ...q, unit: unit.unit, unitTitle: unit.title }));
+  const match = (q, st) => {
+    if (st === 'new') return !(app.progress[q.id]?.stage >= STAGE.LEARNING);
+    if (st === 'done') return !!(app.progress[q.id]?.stage >= STAGE.LEARNING);
+    if (st === 'wrong') return app.wrong.has(q.id) || (app.progress[q.id]?.bad || 0) > 0;
+    if (st === 'right') return (app.progress[q.id]?.ok || 0) > 0;
+    return true;
+  };
+  const statusList = [
+    { k: 'all', name: '全部' }, { k: 'new', name: '没做过' }, { k: 'done', name: '做过' },
+    { k: 'wrong', name: '错题' }, { k: 'right', name: '做对过' },
+  ];
+  const shown = unitQs.filter(q => match(q, chemStatus));
+  const startName = (statusList.find(x => x.k === chemStatus) || statusList[0]).name;
+  setTop(`第 ${unit.unit} 单元 · 题目`, `${unit.title} · 共 ${unitQs.length} 题`, () => renderChemSubject());
+  app.pageRemember = false;
+  const view = el(`
+    <section class="view chem-view">
+      <div class="card status-filter-card" style="margin-top:0">
+        <div class="status-filter-head"><span class="eyebrow">按状态筛选</span><span class="tiny">当前 ${shown.length}/${unitQs.length} 题</span></div>
+        <div class="status-chips" id="chemListChips">
+          ${statusList.map(st => `<button class="status-chip ${chemStatus === st.k ? 'on' : ''}" data-status="${st.k}">${st.name}<em>${unitQs.filter(q => match(q, st.k)).length}</em></button>`).join('')}
+        </div>
+      </div>
+      <div class="card chem-q-list">
+        ${shown.length ? shown.map(q => {
+          const i = unitQs.findIndex(x => x.id === q.id);
+          const ok = (app.progress[q.id]?.ok || 0) > 0;
+          const wrong = app.wrong && app.wrong.has(q.id);
+          const fresh = !(app.progress[q.id]?.stage >= STAGE.LEARNING);
+          return `
+          <button class="row chem-q-row" data-qid="${esc(q.id)}">
+            <div class="unit-badge">${i + 1}</div>
+            <div class="grow">
+              <div class="name">${esc(chemFmt(chemListStem(q)))}</div>
+              <div class="meta">${esc(q.kind)} · ${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}${wrong ? ' · 错题' : ''}${ok ? ' · 已做对' : ''}${fresh ? ' · 未做' : ''}</div>
+            </div>
+            <div class="chev">${ICON.chev}</div>
+          </button>`;
+        }).join('') : '<div class="row"><div class="grow"><div class="meta">当前筛选下没有题目</div></div></div>'}
+      </div>
+      <div class="list-start-wrap">
+        <button class="btn primary" id="chemListStart" ${shown.length ? '' : 'disabled'}>${shown.length ? (chemStatus === 'all' ? `开始练第 ${unit.unit} 单元（${shown.length} 题）` : `开始练 · ${startName}（${shown.length} 题）`) : '没有可练的题'}</button>
+      </div>
+    </section>
+  `);
+  view.querySelectorAll('#chemListChips .status-chip').forEach(b => {
+    b.addEventListener('click', () => { chemStatus = b.dataset.status; renderChemQuestionList(); });
+  });
+  view.querySelectorAll('.chem-q-row').forEach(b => {
+    b.addEventListener('click', () => {
+      const q = unitQs.find(x => x.id === b.dataset.qid);
+      if (q) startChemQuiz([q], `第 ${unit.unit} 单元 · 第 ${unitQs.findIndex(x => x.id === q.id) + 1} 题`, () => renderChemQuestionList());
+    });
+  });
+  view.querySelector('#chemListStart').addEventListener('click', () => {
+    if (!shown.length) return;
+    const ordered = chemStatus === 'all' ? preferNewQuestions(shown) : shown;
+    startChemQuiz(ordered, chemStatus === 'all' ? `第 ${unit.unit} 单元` : `第 ${unit.unit} 单元 · ${startName}`, () => renderChemQuestionList());
   });
   show(view);
 }
@@ -3669,7 +3953,7 @@ function renderChemQuestion() {
   const right = isChoice ? st.chosen === q.answer : st.lastRight === true;
   const view = el(`
     <section class="view chem-quiz-view">
-      <div class="bar qd-bar"><i style="width:${Math.round((st.index / st.list.length) * 100)}%"></i></div>
+      <div class="bar qd-bar"><i style="width:${Math.round(((st.index + 1) / st.list.length) * 100)}%"></i></div>
       <div class="quiz-tags">
         <span class="q-tag">${esc(q.kind || '化学')}</span>
         <span class="q-tag">${esc(q.levelName || CHEM_LEVEL_NAME[q.level] || '')}</span>
@@ -3690,11 +3974,11 @@ function renderChemQuestion() {
         </div>
         ${answered ? `
           <div class="quiz-feedback ${right ? 'ok' : 'bad'}">
-            <div class="qf-mark">${right ? '✓ 答对了' : '✗ 答错了'} <span class="qf-answer">正确答案 ${q.answer}</span></div>
+            <div class="qf-mark">${right ? '✓ 答对了' : '✗ 答错了'} <span class="qf-answer">正确答案 ${esc(choiceCorrectText(q))}</span>${!right && st.chosen ? ` · 你选 ${esc(st.chosen)}` : ''}</div>
             <div class="qf-explain">${esc(chemFmt(q.explain || ''))}</div>
           </div>
-          <div style="margin-top:16px"><button class="btn primary" id="chemNext">${st.index + 1 >= st.list.length ? '看结果' : '下一题'}</button></div>
-        ` : '<div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>'}
+          <div class="quiz-next-wrap"><button class="btn primary" id="chemNext">${st.index + 1 >= st.list.length ? '看结果' : '下一题'}</button></div>
+        ` : '<div class="quiz-hint tiny">点击选项作答，也可按 A-D / 1-4 快捷键</div><div class="quiz-skip-row"><button class="text-btn" id="chemJump">跳过</button></div>'}
       ` : `
         ${st.revealed ? `
           ${st.cardText && st.cardText.trim() ? `<div class="chem-my-answer"><span class="tiny">我的答案</span><div>${esc(st.cardText.trim())}</div></div>` : ''}
@@ -3721,7 +4005,7 @@ function renderChemQuestion() {
             </div>
           `}
         ` : `
-          ${app.settings.cardInput !== false ? `<textarea class="search-input chem-card-input" id="chemCardInput" rows="3" placeholder="写下你的答案（检查后自动匹配要点；也可直接看答案）">${esc(st.cardText || '')}</textarea>` : ''}
+          ${app.settings.cardInput !== false ? `<textarea class="search-input chem-card-input" id="chemCardInput" rows="3" placeholder="写下你的答案（检查后自动匹配要点；Ctrl+Enter 快速检查）">${esc(st.cardText || '')}</textarea>` : ''}
           <div class="chem-card-acts">
             <button class="btn primary" id="chemCheck">检查答案</button>
             <button class="btn ghost" id="chemReveal">直接看要点</button>
@@ -3747,6 +4031,9 @@ function renderChemQuestion() {
     });
   } else {
     view.querySelector('#chemCardInput')?.addEventListener('input', e => { st.cardText = e.target.value; });
+    view.querySelector('#chemCardInput')?.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); view.querySelector('#chemCheck')?.click(); }
+    });
     const advance = (correct) => {
       recordChemOutcome(q, correct);
       pushResult(correct, st.cardText || '');
@@ -3773,7 +4060,13 @@ function renderChemQuestion() {
   }
   view.querySelector('#chemNext')?.addEventListener('click', () => { st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; st.checkRes = null; renderChemQuestion(); });
   view.querySelector('#chemJump')?.addEventListener('click', () => { pushResult(null, ''); st.index += 1; st.chosen = null; st.revealed = false; st.cardText = ''; st.checkRes = null; renderChemQuestion(); });
+  bindQuizKeys(view, { nextSel: isChoice ? '#chemNext' : (st.checkRes && !st.checkRes.manual ? '#chemAutoNext' : '') });
   show(view);
+  if (isChoice && answered) scrollFeedbackIntoView(view);
+  else if (!isChoice) {
+    if (answered) scrollFeedbackIntoView(view);
+    else setTimeout(() => { try { view.querySelector('#chemCardInput')?.focus({ preventScroll: true }); } catch {} }, 40);
+  }
 }
 
 function renderChemResult() {
@@ -3836,6 +4129,15 @@ function renderSubject() {
   // 继续学习：优先错题本，其次还没学过的词
   const unlearned = allWords().filter(w => masteryOf(w) < STAGE.LEARNING);
   const nextUnit = curUnits().find(u => learnedCount(u.words) < u.words.length);
+  const allEnNow = allWords();
+  const enStatLists = {
+    new: allEnNow.filter(w => masteryOf(w) < STAGE.LEARNING),
+    learning: allEnNow.filter(w => { const m = masteryOf(w); return m >= STAGE.LEARNING && m < STAGE.MASTERED; }),
+    mastered: allEnNow.filter(w => masteryOf(w) === STAGE.MASTERED),
+    wrong: allEnNow.filter(w => app.wrong.has(w.id)),
+    fav: allEnNow.filter(w => app.favs.has(w.id)),
+  };
+  const enStatNames = { new: '没学过', learning: '学习中', mastered: '已掌握', wrong: '错题', fav: '收藏' };
 
   const view = el(`
     <section class="view">
@@ -3864,6 +4166,13 @@ function renderSubject() {
           ${ICON.pen.replace('<svg', '<svg class="ico"')}
           <div><div class="mt">默写</div><div class="ms">${sj.id === 'math' ? '看知识点写内容' : '看中文写英文'}</div></div>
         </button>
+      </div>
+
+      <div class="card status-filter-card">
+        <div class="status-filter-head"><span class="eyebrow">按状态练</span><span class="tiny">点一下直接开始一组</span></div>
+        <div class="status-chips" id="enStatusChips">
+          ${Object.keys(enStatLists).map(k => `<button class="status-chip" data-stat="${k}">${enStatNames[k]}<em>${enStatLists[k].length}</em></button>`).join('')}
+        </div>
       </div>
 
       <div class="section-label"><h2>练习工具</h2></div>
@@ -3963,6 +4272,14 @@ function renderSubject() {
   });
   if (searchInput.value) paintSearch();
 
+  view.querySelectorAll('#enStatusChips .status-chip').forEach(b => {
+    b.addEventListener('click', () => {
+      const k = b.dataset.stat;
+      const list = enStatLists[k] || [];
+      if (!list.length) { toast(`「${enStatNames[k]}」下暂时没有单词`); return; }
+      startStudy(list, `英语 · ${enStatNames[k]}`, () => renderSubject());
+    });
+  });
   view.querySelector('#grammarEntry').addEventListener('click', () => renderGrammarList());
   view.querySelector('#listenQuiz').addEventListener('click', () => startListenQuiz(allWords(), () => renderSubject()));
   view.querySelector('#pronEntry').addEventListener('click', () => startPronTrain(allWords(), '全部单元', () => renderSubject()));
@@ -4274,13 +4591,13 @@ function renderStudySetup(initialSource, backTo = renderSubject, initialUnit) {
     view.querySelector('#scopeValue').textContent = srcLabel;
     view.querySelector('#onlyValue').textContent = state.only === 'unmastered' ? '没掌握' : state.only === 'new' ? '没学过' : '全部';
     view.querySelector('#sizeValue').textContent = groupSize === 0 ? '全部' : `${groupSize} 个`;
-    view.querySelector('#orderValue').textContent = app.settings.studyOrder === 'random' ? '随机' : '优先复习';
+    view.querySelector('#orderValue').textContent = app.settings.studyOrder === 'random' ? '随机' : '新词优先';
     const filtered = currentWords();
     const n = filtered.length;
     const totalInRange = rangeWords().length;
     summary.textContent = n
       ? (state.only === 'unmastered'
-        ? `优先练未掌握内容 · ${n}/${totalInRange} ${subject().wordLabel}`
+        ? `新词优先，再练未掌握内容 · ${n}/${totalInRange} ${subject().wordLabel}`
         : state.only === 'new'
           ? `只练没学过的内容 · ${n}/${totalInRange} ${subject().wordLabel}`
           : `本次共 ${n} 个${subject().wordLabel}（含已掌握）`)
@@ -4291,7 +4608,7 @@ function renderStudySetup(initialSource, backTo = renderSubject, initialUnit) {
   view.querySelector('#pickScope').addEventListener('click', () => openStudyScopeSheet(state, paint));
   view.querySelector('#pickOnly').addEventListener('click', () => {
     openPickSheet('要背哪些', [
-      { label: '没掌握', desc: '优先复习还未掌握的词', on: state.only === 'unmastered', onToggle: () => { state.only = 'unmastered'; } },
+      { label: '没掌握', desc: '新词排在前面，再复习还没掌握的词', on: state.only === 'unmastered', onToggle: () => { state.only = 'unmastered'; } },
       { label: '全部', desc: '包含已掌握的词', on: state.only === 'all', onToggle: () => { state.only = 'all'; } },
       { label: '没学过', desc: '只练新词', on: state.only === 'new', onToggle: () => { state.only = 'new'; } },
     ], { onClose: () => paint() });
@@ -4305,7 +4622,7 @@ function renderStudySetup(initialSource, backTo = renderSubject, initialUnit) {
   });
   view.querySelector('#pickOrder').addEventListener('click', () => {
     openPickSheet('学习顺序', [
-      { label: '优先复习未掌握', desc: '错题 → 学习中 → 熟悉 → 未学 → 已掌握', on: app.settings.studyOrder !== 'random', onToggle: () => { app.settings = saveSettings({ studyOrder: 'review' }); } },
+      { label: '新词优先', desc: '未学 → 错题 → 学习中 → 熟悉 → 已掌握', on: app.settings.studyOrder !== 'random', onToggle: () => { app.settings = saveSettings({ studyOrder: 'review' }); } },
       { label: '随机', on: app.settings.studyOrder === 'random', onToggle: () => { app.settings = saveSettings({ studyOrder: 'random' }); } },
     ], { onClose: () => paint() });
   });
@@ -4533,12 +4850,12 @@ function startStudy(words, label, backTo, size) {
   let ordered = words;
   if (app.settings.studyOrder !== 'random') {
     const rank = w => {
-      if (app.wrong.has(w.id)) return 0;
-      if (app.settings.favFirst && app.favs.has(w.id)) return 1;
       const m = masteryOf(w);
-      if (m === STAGE.LEARNING) return app.settings.favFirst ? 2 : 1;
-      if (m === STAGE.FAMILIAR) return app.settings.favFirst ? 3 : 2;
-      if (m === STAGE.NEW) return app.settings.favFirst ? 4 : 3;
+      if (m === STAGE.NEW) return 0; // 新词优先，不被以前学过的词挡住
+      if (app.wrong.has(w.id)) return 1;
+      if (app.settings.favFirst && app.favs.has(w.id)) return 2;
+      if (m === STAGE.LEARNING) return app.settings.favFirst ? 3 : 2;
+      if (m === STAGE.FAMILIAR) return app.settings.favFirst ? 4 : 3;
       return app.settings.favFirst ? 5 : 4;
     };
     const buckets = [[], [], [], [], [], []];
@@ -5045,7 +5362,7 @@ function renderDictation() {
   const w = d.list[d.index];
   const toEn = d.dirs[d.index] === 'en';
   const asking = d.phase === 'ask';
-  const pct = Math.round((d.index / d.list.length) * 100);
+  const pct = Math.round(((d.index + 1) / d.list.length) * 100);
   const dictLabel = subject().id === 'math' ? '看点写名' : (toEn ? '中→英' : '英→中');
   setTop(d.label, `${dictLabel} · 第 ${d.index + 1}/${d.list.length} 题`, () => d.backTo());
   app.pageRemember = false;
